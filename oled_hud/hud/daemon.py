@@ -47,8 +47,9 @@ from oled_hud.hud.font import Font, load as load_font, names as font_names
 from oled_hud.hud.portfolio import CoinbasePortfolio
 from oled_hud.hud.producers import Producer, ProducerThread, default_producers
 from oled_hud.hud.scheduler import Scheduler
+from oled_hud.hud.sky import OpenMeteoWeather, load_location
 from oled_hud.hud.store import Store
-from oled_hud.hud.views import AlertView, ClockView, PortfolioView, SysView, View
+from oled_hud.hud.views import AlertView, ClockView, PortfolioView, SkyView, SysView, View
 
 FPS = 60.0
 DEFAULT_LOCK_PATH = os.path.expanduser("~/.oled-hud.lock")
@@ -61,6 +62,7 @@ VIEW_FACTORIES: dict[str, Callable[[Font], View]] = {
     "sys": SysView,
     "clock": ClockView,
     "portfolio": PortfolioView,
+    "sky": lambda font: SkyView(font, load_location()),
 }
 
 #: Producers a view needs beyond the always-on local-system set, started only
@@ -68,6 +70,7 @@ VIEW_FACTORIES: dict[str, Callable[[Font], View]] = {
 #: imports the Coinbase SDK, reads credentials or touches the network.
 VIEW_PRODUCERS: dict[str, Callable[[], Producer]] = {
     "portfolio": CoinbasePortfolio,
+    "sky": lambda: OpenMeteoWeather(load_location()),
 }
 
 

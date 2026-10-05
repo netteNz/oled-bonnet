@@ -7,7 +7,7 @@ Wants=network-online.target
 # Required: the repo is run in place, not installed, so `-m oled_hud...` only
 # resolves from the repo root -- and a user unit's default cwd is $HOME.
 WorkingDirectory=%h/Scripts/oled
-ExecStart=%h/Scripts/oled/.env/bin/python -m oled_hud.hud.daemon --views sys,clock,portfolio
+ExecStart=%h/Scripts/oled/.env/bin/python -m oled_hud.hud.daemon --views sys,clock,portfolio,sky
 Restart=on-failure
 RestartSec=2
 KillSignal=SIGTERM

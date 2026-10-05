@@ -21,6 +21,7 @@ through the layout is how a HUD ends up displaying one field's last-known
 number forever.
 """
 
+import math
 import time
 from collections.abc import Callable
 
@@ -29,6 +30,7 @@ import numpy as np
 from oled_hud.hud import HEIGHT, WIDTH
 from oled_hud.hud.font import Font, load as load_font, upscale
 from oled_hud.hud.producers import format_uptime
+from oled_hud.hud.sky import Location, MoonPhase, moon_phase, sun_times
 from oled_hud.hud.store import Snapshot
 from oled_hud.pack import pack_bits
 
@@ -370,6 +372,121 @@ class PortfolioView(View):
         for i, (label, usd) in enumerate(rows):
             text = row([label, format_usd(usd)], self.right_cols)
             self.small.draw(canvas, text, self.right_x, i * self.row_h + y_pad)
+
+
+def format_hm12(unix: float | None,
+                localtime: Callable[[float], time.struct_time] = time.localtime) -> str:
+    """"7:08a" -- one-letter meridiem, because "7:08 AM" is three columns
+    the sky view's rows don't have."""
+    if unix is None:
+        return MISSING
+    t = localtime(unix)
+    return f"{t.tm_hour % 12 or 12}:{t.tm_min:02d}{'a' if t.tm_hour < 12 else 'p'}"
+
+
+def moon_disc(phase: MoonPhase, size: int, *, south: bool = False) -> np.ndarray:
+    """(size, size) bool bitmap of the moon at `phase`: a 1px outline (so a
+    new moon is still a visible circle, not a hole in the panel) with the
+    lit part filled.
+
+    The terminator is an ellipse: on each row, at half-width w, it sits at
+    x = cos(2*pi*cycle) * w -- at w (nothing lit) for a new moon, at 0 for a
+    quarter, at -w (all lit) for full. Waxing light is on the right as seen
+    from the northern hemisphere; `south` mirrors it.
+    """
+    r = size / 2.0
+    c = (np.arange(size) + 0.5 - r) / r
+    y, x = np.meshgrid(c, c, indexing="ij")
+    d2 = x * x + y * y
+    inside = d2 <= 1.0
+    ring = inside & (d2 >= (1.0 - 1.5 / r) ** 2)
+    w = np.sqrt(np.clip(1.0 - y * y, 0.0, None))
+    edge = math.cos(2 * math.pi * phase.cycle) * w
+    lit = inside & ((x > edge) if phase.waxing else (x < -edge))
+    disc = ring | lit
+    return disc[:, ::-1] if south else disc
+
+
+class SkyView(View):
+    """The moon at tonight's phase, outdoor temperature, sunrise and sunset.
+
+        (moon)  54'F       waning
+        (disc)  (2x)     crescent
+        (    )  rise 6:58a    27%
+        (    )  set  6:33p
+
+    Everything but the temperature is computed (`sky.py`), not fetched, so
+    the only thing that can go "--" is `wx.temp` -- through `fmt()` and the
+    producer's TTL like any other reading. Sun times are cached per local
+    date, since they only change at midnight.
+
+    Wall time for the same reason as `ClockView`: the moon's phase and which
+    day's sunrise to show are calendar facts, not `Reading` ages. Both hooks
+    are injected so tests pin the date without the machine's timezone.
+    `refresh = 60` re-renders once a minute -- the moon's illuminated
+    percentage moves a point every few hours, so nearly every one of those
+    renders is byte-identical and the Compositor pushes nothing.
+    """
+
+    name = "sky"
+    refresh = 60.0
+
+    MOON = 30  # disc diameter in px, 1px margin inside the 32px panel
+
+    def __init__(self, font: Font, loc: Location, *,
+                 wall: Callable[[], float] = time.time,
+                 localtime: Callable[[float], time.struct_time] = time.localtime):
+        self.font = font
+        self.loc = loc
+        self.wall = wall
+        self.localtime = localtime
+        self.x0 = self.MOON + 5  # text column, right of the disc
+        self._sun_date: tuple[int, int, int] | None = None
+        self._sun: tuple[float, float] | None = None
+
+    def sun(self, t: time.struct_time) -> tuple[float, float] | None:
+        date = (t.tm_year, t.tm_mon, t.tm_mday)
+        if date != self._sun_date:
+            self._sun_date, self._sun = date, sun_times(*date, self.loc)
+        return self._sun
+
+    def _draw_temp(self, canvas: np.ndarray, temp: str) -> None:
+        """Temperature in 2x type with a drawn degree ring -- the vendored
+        fonts are ASCII-only, so there's no glyph for one."""
+        f = self.font
+        big = upscale(f.render(temp), 2)
+        h, w = big.shape
+        canvas[0:h, self.x0 : self.x0 + w] |= big
+        x = self.x0 + w + 1
+        if temp != MISSING:
+            canvas[1, x + 1 : x + 3] = canvas[4, x + 1 : x + 3] = True
+            canvas[2:4, x] = canvas[2:4, x + 3] = True
+            unit = upscale(f.render("F"), 2)
+            canvas[0 : unit.shape[0], x + 5 : x + 5 + unit.shape[1]] |= unit
+
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+        f = self.font
+        wall = self.wall()
+        t = self.localtime(wall)
+        phase = moon_phase(wall)
+
+        y_moon = (HEIGHT - self.MOON) // 2
+        canvas[y_moon : y_moon + self.MOON, 1 : 1 + self.MOON] |= moon_disc(
+            phase, self.MOON, south=self.loc.lat < 0)
+
+        self._draw_temp(canvas, fmt(snap, "wx.temp", "{:.0f}", now=now))
+
+        # Phase name, right-flush beside the temperature, one word a line.
+        for i, word in enumerate(phase.name):
+            f.draw(canvas, word, WIDTH - f.measure(word), i * f.height)
+
+        sun = self.sun(t)
+        rise, set_ = (None, None) if sun is None else sun
+        cols = (WIDTH - self.x0) // f.advance
+        y_rise = HEIGHT - 2 * f.height
+        f.draw(canvas, row(["rise " + format_hm12(rise, self.localtime),
+                            f"{round(phase.lit * 100)}%"], cols), self.x0, y_rise)
+        f.draw(canvas, "set  " + format_hm12(set_, self.localtime), self.x0, y_rise + f.height)
 
 
 class AlertView(View):

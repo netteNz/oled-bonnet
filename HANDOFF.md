@@ -333,7 +333,7 @@ Run: `.env/bin/python3 -m pytest tests/`
 **On Windows, five modules do not collect** — `test_daemon`, `test_driver`,
 `test_effects`, `test_pack`, `test_soak` — because they reach `board` or
 `os.sysconf`, both Linux-only. That is expected, not breakage. The remaining
-suite is 240 tests (as of 2026-12-13, after the sky view); the rest only
+suite is 276 tests (as of 2026-12-13, after the sky view); the rest only
 collect on the Pi.
 
 ---

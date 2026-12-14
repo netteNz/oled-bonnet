@@ -150,8 +150,12 @@ def poll_balances_loop(
 ) -> None:
     """Runs on its own thread so a REST round-trip never blocks the frame
     loop -- the same reasoning that already keeps prices off it, just
-    belatedly applied to balances too."""
-    while not stop_event.wait(poll_interval):
+    belatedly applied to balances too.
+
+    Polls first, then waits: render_into() shows a missing balance as 0.0,
+    so waiting first would put a convincing "$0.00" on the panel for a whole
+    poll interval after startup."""
+    while True:
         for holding in HOLDINGS:
             try:
                 state.set_balance(holding["currency"], fetch_balance(client, holding["currency"]))
@@ -159,6 +163,8 @@ def poll_balances_loop(
             except Exception as exc:
                 stats.record(success=False)
                 print(f"balance poll failed for {holding['currency']}, keeping last reading: {exc}")
+        if stop_event.wait(poll_interval):  # True once main() sets it: exit promptly
+            return
 
 
 def fetch_balance(client: RESTClient, currency: str) -> float:

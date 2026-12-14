@@ -102,6 +102,27 @@ class LiveState:
             return dict(self.prices), dict(self.balances)
 
 
+class PollStats:
+    """Thread-safe poll counters, written by the balance-poll thread and
+    read once by main() for the exit summary."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.ok = 0
+        self.failed = 0
+
+    def record(self, success: bool) -> None:
+        with self._lock:
+            if success:
+                self.ok += 1
+            else:
+                self.failed += 1
+
+    def snapshot(self) -> tuple[int, int]:
+        with self._lock:
+            return self.ok, self.failed
+
+
 def handle_ws_message(state: LiveState, raw_message: str) -> None:
     """Parses the raw dict directly rather than the SDK's own
     WebsocketResponse wrapper: that wrapper does `data.pop("client_id")`
@@ -118,6 +139,26 @@ def handle_ws_message(state: LiveState, raw_message: str) -> None:
             product_id = ticker.get("product_id")
             if product_id in PRODUCT_IDS and ticker.get("price") is not None:
                 state.set_price(product_id, float(ticker["price"]))
+
+
+def poll_balances_loop(
+    client: RESTClient,
+    state: LiveState,
+    stats: PollStats,
+    poll_interval: float,
+    stop_event: threading.Event,
+) -> None:
+    """Runs on its own thread so a REST round-trip never blocks the frame
+    loop -- the same reasoning that already keeps prices off it, just
+    belatedly applied to balances too."""
+    while not stop_event.wait(poll_interval):
+        for holding in HOLDINGS:
+            try:
+                state.set_balance(holding["currency"], fetch_balance(client, holding["currency"]))
+                stats.record(success=True)
+            except Exception as exc:
+                stats.record(success=False)
+                print(f"balance poll failed for {holding['currency']}, keeping last reading: {exc}")
 
 
 def fetch_balance(client: RESTClient, currency: str) -> float:
@@ -235,22 +276,19 @@ def main(argv=None):
 
     comp = Compositor(display)
 
+    stats = PollStats()
+    poll_stop = threading.Event()
+    poll_thread = threading.Thread(
+        target=poll_balances_loop,
+        args=(client, state, stats, args.poll_interval, poll_stop),
+        daemon=True,
+    )
+    poll_thread.start()
+
     clock = FrameClock(args.fps)
-    next_poll = 0.0
     last_rendered = ({}, {})
-    balance_polls, balance_poll_errors = 0, 0
     try:
         while not args.seconds or clock.elapsed < args.seconds:
-            if clock.elapsed >= next_poll:
-                for holding in HOLDINGS:
-                    try:
-                        state.set_balance(holding["currency"], fetch_balance(client, holding["currency"]))
-                        balance_polls += 1
-                    except Exception as exc:
-                        balance_poll_errors += 1
-                        print(f"balance poll failed for {holding['currency']}, keeping last reading: {exc}")
-                next_poll = clock.elapsed + args.poll_interval
-
             current = state.snapshot()
             if current != last_rendered and current[0]:
                 render_into(comp, *current)
@@ -261,10 +299,13 @@ def main(argv=None):
     except KeyboardInterrupt:
         pass
     finally:
+        poll_stop.set()
+        poll_thread.join(timeout=5.0)
         ws_client.close()
         display.fill(0)
         display.show()
         print(clock.summary())
+        balance_polls, balance_poll_errors = stats.snapshot()
         print(f"balance polls: {balance_polls} ok, {balance_poll_errors} failed")
 
 

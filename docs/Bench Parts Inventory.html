@@ -1,0 +1,325 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Bench Parts Inventory</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: parts-bin ledger — header + summary strip, filter row, one sortable table; editor in a modal sheet */
+:root{
+  --bg:#eef2f1; --surface:#fbfcfc; --ink:#17201f; --muted:#5b6866; --line:#d3dcda;
+  --accent:#1d6b66; --accent-ink:#ffffff; --accent-soft:#d9ebe8;
+  --warn:#9a5b00; --warn-soft:#fbecd2; --bad:#a23a2c; --bad-soft:#f7dcd6; --hot:#2f4fa3; --hot-soft:#dfe6f7;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111716; --surface:#18201f; --ink:#e3ebe9; --muted:#93a3a0; --line:#2b3634;
+  --accent:#5fb9b0; --accent-ink:#0d1413; --accent-soft:#1f3532;
+  --warn:#e8b25a; --warn-soft:#3a2d17; --bad:#ee8b7c; --bad-soft:#3e211c; --hot:#9db3f2; --hot-soft:#212b45; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111716; --surface:#18201f; --ink:#e3ebe9; --muted:#93a3a0; --line:#2b3634;
+  --accent:#5fb9b0; --accent-ink:#0d1413; --accent-soft:#1f3532;
+  --warn:#e8b25a; --warn-soft:#3a2d17; --bad:#ee8b7c; --bad-soft:#3e211c; --hot:#9db3f2; --hot-soft:#212b45; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:20px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+h1{font-family:var(--display);font-weight:700;font-size:28px;letter-spacing:.01em;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 0;max-width:62ch}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:7px 12px;font-weight:500}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn:focus-visible,.chip-btn:focus-visible,th button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.hdr-acts{display:flex;flex-wrap:wrap;gap:8px}
+.snap{margin:0;font-size:13px;color:var(--muted);border-left:3px solid var(--accent);padding-left:10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border:1px solid var(--line);border-radius:8px;background:var(--surface);overflow:hidden}
+.stat{padding:12px 16px;border-right:1px solid var(--line)}
+.stat:last-child{border-right:0}
+.stat b{display:block;font-family:var(--display);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+
+.alert{border:1px solid var(--warn);background:var(--warn-soft);color:var(--ink);border-radius:8px;padding:10px 14px;font-size:13px}
+.alert strong{color:var(--warn)}
+
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip-btn{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:4px 11px;font-size:13px}
+.chip-btn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.search{margin-left:auto;min-width:0;flex:0 1 240px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 10px;width:100%}
+
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:860px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;background:var(--bg);position:sticky;top:0}
+th button{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:center}
+th button .arr{opacity:.35}
+th[aria-sort] button .arr{opacity:1;color:var(--accent)}
+td.name{font-weight:600}
+td.name small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+td.qty,td.mono{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.notes{color:var(--muted);max-width:34ch}
+tr.planned td{opacity:.62}
+tr:hover td{background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+.tag{display:inline-block;font-family:var(--mono);font-size:12px;padding:1px 7px;border-radius:4px;margin:0 4px 3px 0;white-space:nowrap;border:1px solid transparent}
+.tag.v33{background:var(--warn-soft);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%,transparent)}
+.tag.v5{background:var(--bad-soft);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+.tag.vboth{background:var(--accent-soft);color:var(--accent)}
+.tag.addr{background:var(--hot-soft);color:var(--hot)}
+.tag.clash{background:var(--warn-soft);color:var(--warn);border-color:var(--warn)}
+.tag.plan{background:transparent;border-color:var(--line);color:var(--muted);font-family:var(--body)}
+.cat{font-size:12px;color:var(--muted);white-space:nowrap}
+.rowact{all:unset;cursor:pointer;color:var(--accent);font-size:13px;font-weight:500}
+.rowact:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.empty{padding:36px 20px;text-align:center;color:var(--muted)}
+.foot{font-size:12px;color:var(--muted)}
+.status{font-size:12px;color:var(--muted);min-height:1.2em}
+
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:0;width:min(560px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(10,16,15,.45)}
+dialog form{padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+dialog h2{grid-column:1/-1;margin:0;font-family:var(--display);font-size:20px}
+dialog label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+dialog .full{grid-column:1/-1}
+dialog .acts{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+dialog .acts .left{margin-right:auto}
+@media (max-width:520px){dialog form{grid-template-columns:1fr}.search{flex-basis:100%;margin-left:0}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Bench Parts Inventory</h1>
+      <p class="sub">What's on hand for circuit builds. Logic level and I²C address are tracked so you can spot 3.3&nbsp;V-only parts and address clashes before wiring.</p>
+    </div>
+    <div class="hdr-acts">
+      <button class="btn" id="expHtml" type="button" hidden>Export HTML</button>
+      <button class="btn" id="expCsv" type="button" hidden>Export CSV</button>
+      <button class="btn primary" id="addBtn" type="button" hidden>Add part</button>
+    </div>
+  </header>
+  <p class="snap" id="snapNote" hidden></p>
+
+  <div class="stats" id="stats"></div>
+  <div class="alert" id="clashAlert" hidden></div>
+
+  <div class="controls">
+    <div class="chips" id="catChips" role="group" aria-label="Filter by category"></div>
+    <input class="search" id="q" type="search" placeholder="Search parts, notes, 0x3C…" aria-label="Search">
+  </div>
+
+  <div class="tablebox">
+    <table>
+      <thead><tr id="headRow"></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden></div>
+  </div>
+  <div class="status" id="status" role="status"></div>
+  <p class="foot">Faded rows are planned or unconfirmed purchases and don't count toward totals. Logic: <span class="tag v33">3.3V</span> not 5 V tolerant · <span class="tag v5">5V</span> 5 V logic · <span class="tag vboth">3–5V</span> either.</p>
+</div>
+
+<dialog id="dlg">
+  <form id="form" method="dialog">
+    <h2 id="dlgTitle">Add part</h2>
+    <label class="full">Part<input id="f_name" required maxlength="120"></label>
+    <label>Category<select id="f_cat"></select></label>
+    <label>Qty<input id="f_qty" maxlength="20" placeholder="1, 3, Assorted"></label>
+    <label>Interface<input id="f_iface" maxlength="60" placeholder="I²C, SPI, GPIO"></label>
+    <label>I²C address(es)<input id="f_addr" maxlength="60" placeholder="0x3C, 0x70–0x77"></label>
+    <label>Logic level<select id="f_logic"><option value="">—</option><option>3.3V</option><option>5V</option><option>3–5V</option></select></label>
+    <label>Status<select id="f_status"><option value="owned">Owned</option><option value="planned">Planned / unconfirmed</option></select></label>
+    <label class="full">Detail<input id="f_detail" maxlength="120" placeholder="Chip, resolution, controller"></label>
+    <label class="full">Notes<textarea id="f_notes" rows="2" maxlength="400"></textarea></label>
+    <div class="acts">
+      <button class="btn danger left" id="delBtn" type="button" hidden>Delete</button>
+      <button class="btn" id="cancelBtn" type="button">Cancel</button>
+      <button class="btn primary" id="saveBtn" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>window.__SNAPSHOT__={"at": "2026-12-14T01:43:23+00:00", "parts": [{"name": "Adafruit MacroPad RP2040", "detail": "12 keys, rotary encoder, built-in SH1106 OLED on SPI", "cat": "Boards", "qty": "1", "iface": "STEMMA QT (I²C), USB HID", "addr": "", "logic": "3.3V", "status": "owned", "notes": "Can host the PCA9548 through its STEMMA QT port with no adapter wiring."}, {"name": "Arduino UNO R3", "detail": "ATmega328P, 8-bit, 10-bit ADC, 2 KB SRAM", "cat": "Boards", "qty": "1", "iface": "I²C on A4/A5", "addr": "", "logic": "5V", "status": "owned", "notes": "Genuine Arduino. No Qwiic port; use a JST SH-to-pin cable. 2 KB SRAM fits one 128×64 framebuffer."}, {"name": "Arduino UNO R4 WiFi", "detail": "Renesas RA4M1, 32-bit, 14-bit ADC", "cat": "Boards", "qty": "1", "iface": "I²C (Wire + Wire1/Qwiic), Wi-Fi", "addr": "", "logic": "5V", "status": "owned", "notes": "Primary dev board. Qwiic port is 3.3 V on Wire1, not Wire. Radio is 2.4 GHz only. Runs the Govee knob controller."}, {"name": "Raspberry Pi 3 Model B+", "detail": "", "cat": "Boards", "qty": "1", "iface": "40-pin GPIO, I²C-1", "addr": "", "logic": "3.3V", "status": "owned", "notes": "Hosts the 2.23\" OLED bonnet. GPIO is not 5 V tolerant."}, {"name": "Raspberry Pi 4 Model B", "detail": "", "cat": "Boards", "qty": "1", "iface": "40-pin GPIO, I²C-1", "addr": "", "logic": "3.3V", "status": "owned", "notes": "Currently a Samba server; free for future projects. GPIO is not 5 V tolerant."}, {"name": "Acer 15.6\" Portable Monitor", "detail": "", "cat": "Displays", "qty": "1", "iface": "HDMI", "addr": "", "logic": "", "status": "owned", "notes": "Used for Pi dashboards."}, {"name": "Adafruit 2.23\" Monochrome OLED Bonnet", "detail": "SSD1305, 128×32", "cat": "Displays", "qty": "1", "iface": "I²C via Pi GPIO header, STEMMA QT", "addr": "0x3C, 0x3D", "logic": "3.3V", "status": "owned", "notes": "Pi bonnet form factor. Its STEMMA QT port carries the Pi's I²C-1 bus, so a PCA9548 or other QT device plugs straight in. Off the Pi it needs jumper wires."}, {"name": "Elegoo 0.96\" OLED", "detail": "SSD1306, 128×64", "cat": "Displays", "qty": "3", "iface": "I²C", "addr": "0x3C, 0x3D", "logic": "3–5V", "status": "owned", "notes": "3-pack. Header order is usually GND, VCC, SCL, SDA. Running all three needs the mux."}, {"name": "Capacitor assortment", "detail": "Includes 100 nF ceramics", "cat": "Analog", "qty": "1 kit", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": "Filtering, decoupling, pot wiper smoothing."}, {"name": "General-purpose transistors", "detail": "", "cat": "Analog", "qty": "~2", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": "Part numbers not recorded."}, {"name": "Resistors", "detail": "", "cat": "Analog", "qty": "Assorted", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": "Values and counts not recorded."}, {"name": "Rotary potentiometers", "detail": "B10K linear", "cat": "Analog", "qty": "3", "iface": "Analog (A0–A2)", "addr": "", "logic": "", "status": "owned", "notes": "100 nF (104) cap from wiper to one outer pin on each. Used in the OLED bar and Govee knob builds."}, {"name": "Adafruit PCA9548 I²C Mux", "detail": "8 channels each, TCA9548A-compatible", "cat": "Expansion", "qty": "2", "iface": "I²C, 9× STEMMA QT (1 in, 8 out)", "addr": "0x70, 0x71–0x77", "logic": "3–5V", "status": "owned", "notes": "Write a channel bitmask to select. Move one to 0x71 with the back jumpers before chaining both on one bus. 0x70 also collides with HT16K33 backpacks."}, {"name": "GeeekPi 40-pin GPIO 1-to-2 Expansion Board", "detail": "1× 2×20 input, 2× 2×20 male outputs, wired in parallel", "cat": "Expansion", "qty": "1", "iface": "GPIO (40-pin, passive)", "addr": "", "logic": "3.3V", "status": "owned", "notes": "Passive splitter: both outputs carry the same 40 pins, so two HATs on it share every GPIO. They can only coexist if their pins don't overlap; I²C devices can share the bus if addresses differ. Lets the 2.23\" OLED bonnet sit beside a second board."}, {"name": "GPIO extension cables / adapters", "detail": "", "cat": "Expansion", "qty": "Assorted", "iface": "GPIO", "addr": "", "logic": "", "status": "owned", "notes": "Bonnet and breadboard connections."}, {"name": "Pi GPIO expansion kit (40-pin)", "detail": "Breakout / extension", "cat": "Expansion", "qty": "1+", "iface": "GPIO", "addr": "", "logic": "3.3V", "status": "owned", "notes": ""}, {"name": "STEMMA QT / Qwiic cables", "detail": "Incl. JST SH-to-male pin for the R3", "cat": "Expansion", "qty": "1+", "iface": "JST SH 4-pin", "addr": "", "logic": "", "status": "owned", "notes": "Confirmed owned 2026-12-13, including the JST SH-to-male pin cables for the R3. STEMMA QT cable in use on the MacroPad + PCA9548 dual-OLED build."}, {"name": "Adafruit VS1053 Codec + MicroSD Breakout v4", "detail": "VS1053B; MP3/AAC/OGG/WMA/FLAC/WAV/MIDI decode, OGG/WAV record; 3.3 V + 1.8 V regs", "cat": "Audio & input", "qty": "1", "iface": "SPI (codec + microSD), 8 GPIO", "addr": "", "logic": "3–5V", "status": "owned", "notes": "Shares SPI with separate selects: MP3CS (commands), XDCS (data), SDCS (card), plus DREQ and RST. Adafruit_VS1053 library. Headphone jack uses GBUF virtual ground, so never tie GBUF to GND. Into the MAX98306 use LOUT/ROUT + AGND. Product 1381. Headers unsoldered (as of 2026-11-25)."}, {"name": "Aluminum rotary knobs", "detail": "6 mm D-shaft", "cat": "Audio & input", "qty": "1 kit", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": "For pots and encoders."}, {"name": "MacroPad mechanical switches", "detail": "", "cat": "Audio & input", "qty": "12", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": "Installed in the MacroPad."}, {"name": "MAX98306 Stereo Class-D Amp", "detail": "Supply 2.7–5.5 V", "cat": "Audio & input", "qty": "1", "iface": "Analog audio in", "addr": "", "logic": "", "status": "owned", "notes": "Audio amplification experiments. Headers unsoldered (as of 2026-11-25)."}, {"name": "Momentary pushbuttons", "detail": "Normally-open momentary", "cat": "Audio & input", "qty": "", "iface": "Digital", "addr": "", "logic": "", "status": "owned", "notes": "Arrived 2026-10-21. Count not recorded."}, {"name": "Breadboards", "detail": "", "cat": "Tools", "qty": "Multiple", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": ""}, {"name": "Digital multimeter", "detail": "", "cat": "Tools", "qty": "1", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": "Voltage, resistance, continuity."}, {"name": "Electronic component assortment", "detail": "", "cat": "Tools", "qty": "Various", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": "Miscellaneous kit parts."}, {"name": "Jumper wires, F–F", "detail": "", "cat": "Tools", "qty": "Assorted", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": ""}, {"name": "Jumper wires, M–F", "detail": "", "cat": "Tools", "qty": "Assorted", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": ""}, {"name": "Jumper wires, M–M", "detail": "", "cat": "Tools", "qty": "Assorted", "iface": "", "addr": "", "logic": "", "status": "owned", "notes": ""}, {"name": "microSD card", "detail": "", "cat": "Tools", "qty": "1", "iface": "SPI (via VS1053 breakout slot)", "addr": "", "logic": "", "status": "owned", "notes": "For the VS1053 SD player. Format FAT32, 8.3 filenames in the root."}, {"name": "Soldering station", "detail": "", "cat": "Tools", "qty": "", "iface": "", "addr": "", "logic": "", "status": "planned", "notes": "Using uncle's bench and equipment as of Nov 25, 2026 (first job: VS1053 headers). Own station not bought."}]}</script>
+<script id="app">
+const CATS=["Boards","Displays","Analog","Expansion","Audio & input","Tools"];
+const COLS=[
+  {k:"name",label:"Part"},{k:"cat",label:"Category"},{k:"qty",label:"Qty"},
+  {k:"iface",label:"Interface"},{k:"addr",label:"I²C addr"},{k:"logic",label:"Logic"},
+  {k:"notes",label:"Notes"},{k:"_act",label:""}
+];
+let parts=[], db=null, canWrite=false, editing=null, loaded=false;
+let sort={k:"cat",dir:1}, cat="All", q="";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+try{const s=JSON.parse(localStorage.getItem("bench-view")||"{}");if(s.sort)sort=s.sort;if(s.cat)cat=s.cat;}catch(e){}
+function saveView(){try{localStorage.setItem("bench-view",JSON.stringify({sort,cat}))}catch(e){}}
+
+function qtyNum(p){const n=parseInt(p.qty,10);return isNaN(n)?1:n}
+function owned(){return parts.filter(p=>p.status!=="planned")}
+function addrList(p){return String(p.addr||"").split(/[,\s]+/).filter(a=>/^0x[0-9a-f]{2}$/i.test(a)).map(a=>a.toLowerCase())}
+
+function clashes(){
+  // Default address -> units sharing it (first listed address is the default)
+  const m={};
+  for(const p of owned()){const a=addrList(p)[0];if(!a)continue;(m[a]=m[a]||[]).push(p)}
+  const out={};
+  for(const[a,ps]of Object.entries(m)){const units=ps.reduce((s,p)=>s+qtyNum(p),0);if(units>1)out[a]={units,ps}}
+  return out;
+}
+
+function renderStats(){
+  const o=owned(),sum=c=>o.filter(p=>p.cat===c).reduce((s,p)=>s+qtyNum(p),0);
+  const mux=o.filter(p=>/9548/.test(p.name)).reduce((s,p)=>s+qtyNum(p),0);
+  const v33=o.filter(p=>p.logic==="3.3V").length;
+  const stats=[[sum("Boards"),"Boards"],[sum("Displays"),"Display units"],[mux*8,"Mux channels"],[v33,"3.3 V-only items"],[o.length,"Line items"]];
+  $("stats").innerHTML=stats.map(([n,l])=>`<div class="stat"><b>${loaded?n:"–"}</b><span>${l}</span></div>`).join("");
+  const c=clashes(),keys=Object.keys(c);
+  if(keys.length){
+    $("clashAlert").hidden=false;
+    $("clashAlert").innerHTML=keys.map(a=>`<strong>${a} clash:</strong> ${c[a].units} units default to ${a} (${c[a].ps.map(p=>esc(p.name)+(qtyNum(p)>1?" ×"+qtyNum(p):"")).join(", ")}). Put each on its own mux channel or move one with its address jumper.`).join("<br>");
+  }else $("clashAlert").hidden=true;
+}
+
+function renderChips(){
+  $("catChips").innerHTML=["All",...CATS].map(c=>`<button type="button" class="chip-btn" aria-pressed="${c===cat}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
+}
+function renderHead(){
+  $("headRow").innerHTML=COLS.map(c=>{
+    if(c.k==="_act")return `<th style="width:1%"><span class="sr" hidden>Actions</span></th>`;
+    const on=sort.k===c.k;
+    return `<th ${on?`aria-sort="${sort.dir>0?"ascending":"descending"}"`:""}><button type="button" data-k="${c.k}">${c.label}<span class="arr">${on?(sort.dir>0?"▲":"▼"):"▲"}</span></button></th>`;
+  }).join("");
+}
+function logicTag(l){if(!l)return "";const cls=l==="3.3V"?"v33":l==="5V"?"v5":"vboth";return `<span class="tag ${cls}">${esc(l)}</span>`}
+function renderRows(){
+  const c=clashes(),ql=q.trim().toLowerCase();
+  let list=parts.filter(p=>(cat==="All"||p.cat===cat)&&(!ql||[p.name,p.detail,p.notes,p.addr,p.iface,p.cat].join(" ").toLowerCase().includes(ql)));
+  const key=sort.k;
+  list.sort((a,b)=>{
+    let x,y;
+    if(key==="qty"){x=qtyNum(a);y=qtyNum(b)}
+    else if(key==="cat"){x=CATS.indexOf(a.cat);y=CATS.indexOf(b.cat);if(x===y){x=a.name.toLowerCase();y=b.name.toLowerCase()}}
+    else{x=String(a[key]||"￿").toLowerCase();y=String(b[key]||"￿").toLowerCase()}
+    return (x<y?-1:x>y?1:0)*sort.dir;
+  });
+  $("rows").innerHTML=list.map(p=>{
+    const addrs=String(p.addr||"").split(",").map(s=>s.trim()).filter(Boolean);
+    const def=addrList(p)[0];
+    const addrHtml=addrs.map((a,i)=>`<span class="tag ${i===0&&def&&c[def]&&p.status!=="planned"?"clash":"addr"}">${esc(a)}</span>`).join("");
+    return `<tr class="${p.status==="planned"?"planned":""}">
+      <td class="name">${esc(p.name)}${p.detail?`<small>${esc(p.detail)}</small>`:""}${p.status==="planned"?` <span class="tag plan">planned</span>`:""}</td>
+      <td class="cat">${esc(p.cat)}</td>
+      <td class="qty">${esc(p.qty||"—")}</td>
+      <td>${esc(p.iface||"—")}</td>
+      <td>${addrHtml||'<span class="cat">—</span>'}</td>
+      <td>${logicTag(p.logic)||'<span class="cat">—</span>'}</td>
+      <td class="notes">${esc(p.notes||"")}</td>
+      <td>${canWrite?`<button type="button" class="rowact" data-id="${esc(p._id)}">Edit</button>`:""}</td>
+    </tr>`}).join("");
+  const em=$("empty");
+  if(!loaded){em.hidden=false;em.textContent="Loading inventory…"}
+  else if(!parts.length){em.hidden=false;em.textContent=canWrite?"No parts yet. Use Add part to log the first one.":"No parts logged yet."}
+  else if(!list.length){em.hidden=false;em.textContent="No parts match this filter."}
+  else em.hidden=true;
+}
+function render(){renderStats();renderChips();renderHead();renderRows()}
+
+$("catChips").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(!b)return;cat=b.dataset.c;saveView();render()});
+$("headRow").addEventListener("click",e=>{const b=e.target.closest("[data-k]");if(!b)return;const k=b.dataset.k;sort=sort.k===k?{k,dir:-sort.dir}:{k,dir:1};saveView();render()});
+$("q").addEventListener("input",e=>{q=e.target.value;renderRows()});
+$("rows").addEventListener("click",e=>{const b=e.target.closest("[data-id]");if(b)openEditor(parts.find(p=>p._id===b.dataset.id))});
+
+$("f_cat").innerHTML=CATS.map(c=>`<option>${esc(c)}</option>`).join("");
+const F=["name","cat","qty","iface","addr","logic","status","detail","notes"];
+let confirmDel=false;
+function openEditor(p){
+  editing=p||null;confirmDel=false;
+  $("dlgTitle").textContent=p?"Edit part":"Add part";
+  for(const f of F)$("f_"+f).value=p?(p[f]??""):(f==="cat"?(cat!=="All"?cat:"Boards"):f==="status"?"owned":"");
+  $("delBtn").hidden=!p;$("delBtn").textContent="Delete";
+  $("dlg").showModal();$("f_name").focus();
+}
+$("addBtn").addEventListener("click",()=>openEditor(null));
+$("cancelBtn").addEventListener("click",()=>$("dlg").close());
+$("form").addEventListener("submit",async e=>{
+  e.preventDefault();if(!db)return;
+  const body={};for(const f of F)body[f]=$("f_"+f).value.trim();
+  if(!body.name)return;
+  body.updated=new Date().toISOString();
+  $("saveBtn").disabled=true;
+  try{
+    if(editing)await db.collection("parts").doc(editing._id).set(body);
+    else await db.collection("parts").add(body);
+    $("dlg").close();setStatus(editing?"Saved "+body.name:"Added "+body.name);
+  }catch(err){setStatus(err&&err.code==="quota_exceeded"?"Inventory is full. Delete unused parts first.":err&&err.code==="invalid_argument"?"You can view this inventory but not edit it.":"Couldn't save. Try again.")}
+  finally{$("saveBtn").disabled=false}
+});
+$("delBtn").addEventListener("click",async()=>{
+  if(!editing||!db)return;
+  if(!confirmDel){confirmDel=true;$("delBtn").textContent="Confirm delete";return}
+  try{await db.collection("parts").doc(editing._id).delete();$("dlg").close();setStatus("Deleted "+editing.name)}
+  catch(e){setStatus("Couldn't delete. Try again.")}
+});
+let stT;function setStatus(t){$("status").textContent=t;clearTimeout(stT);stT=setTimeout(()=>$("status").textContent="",4000)}
+
+// ---- Export: bake the current rows into a standalone file ----
+const CSV_COLS=["name","detail","cat","qty","iface","addr","logic","status","notes"];
+function toCsv(){
+  const q=v=>{const s=String(v??"");return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  return "﻿"+[CSV_COLS.join(","),...sortedAll().map(p=>CSV_COLS.map(k=>q(p[k])).join(","))].join("\r\n");
+}
+function sortedAll(){return [...parts].sort((a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat)||a.name.localeCompare(b.name))}
+function toHtml(){
+  const snap=JSON.stringify({at:new Date().toISOString(),parts:sortedAll().map(({_id,...p})=>({_id,...p}))}).replace(/</g,"\\u003c");
+  const pick=sel=>{const el=document.querySelector(sel);return el?el.outerHTML:""};
+  const wrap=document.querySelector(".wrap").cloneNode(true);
+  wrap.querySelectorAll("#addBtn,#expHtml,#expCsv").forEach(b=>b.hidden=true);
+  return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+    +pick("title")+pick('link[rel="stylesheet"]')+pick("style")
+    +"<style>body{margin:0;font:14px/1.45 system-ui,sans-serif}</style></head><body>"
+    +wrap.outerHTML+pick("#dlg")
+    +"<script>window.__SNAPSHOT__="+snap+"<\/script>"
+    +"<script>"+document.getElementById("app").textContent+"<\/script></body></html>";
+}
+async function doExport(kind){
+  const dl=await claude.use("downloads");
+  if(!dl){setStatus("Downloads aren't available in this view.");return}
+  const d=new Date().toISOString().slice(0,10);
+  try{
+    await dl.save(kind==="csv"?{filename:`bench-inventory-${d}.csv`,data:toCsv()}:{filename:`bench-inventory-${d}.html`,data:toHtml()});
+    setStatus("Exported "+(kind==="csv"?"CSV":"HTML"));
+  }catch(e){if(e&&e.code==="declined")return;setStatus(e&&e.code==="rate_limited"?"A save prompt is already open.":"Export failed. Try again.")}
+}
+$("expHtml").addEventListener("click",()=>doExport("html"));
+$("expCsv").addEventListener("click",()=>doExport("csv"));
+
+render();
+(async()=>{
+  if(window.__SNAPSHOT__){
+    parts=window.__SNAPSHOT__.parts||[];loaded=true;
+    const n=$("snapNote");n.hidden=false;
+    n.textContent="Offline snapshot exported "+new Date(window.__SNAPSHOT__.at).toLocaleString()+". Data embedded from docs/bench-inventory-2026-12-14.csv.";
+    render();return;
+  }
+  if(!window.claude||!claude.use){loaded=true;render();return}
+  claude.use("downloads").then(dl=>{if(dl){$("expHtml").hidden=false;$("expCsv").hidden=false}});
+  const [d,u]=await Promise.all([claude.use("db"),claude.use("user")]);
+  db=d;
+  if(!db){loaded=true;$("empty").textContent="Inventory data isn't available in this view.";render();return}
+  try{canWrite=u?(await u.canEdit()):false}catch(e){canWrite=false}
+  $("addBtn").hidden=!canWrite;
+  db.collection("parts").onSnapshot(s=>{
+    parts=s.docs.map(x=>({...x.data(),_id:x.id}));loaded=true;render();
+  },err=>{loaded=true;setStatus("Live updates stopped. Reload to reconnect.");render()});
+})();
+</script>
+
+</body></html>

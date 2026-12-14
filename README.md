@@ -379,8 +379,9 @@ either an Ed25519 or an EC secret.
   Same credentials as `coinbase_ticker.py`.
 - `oled_hud/demos/idle_clock.py` — screensaver-style idle display: big
   seven-segment-style digits (hand-drawn rectangles, no PIL) with a
-  blinking colon, plus a weekday/date line in the vendored Spleen font.
-  `--12h` switches to a 12-hour clock with an AM/PM corner label. Redraws
+  blinking colon, plus a weekday/date line in the vendored Spleen font, and
+  a small round analog face on the right (ring, ticks, hour/minute hands, no
+  second hand) sharing the same time and drift. `--12h` switches to a 12-hour clock with an AM/PM corner label. Redraws
   only on a minute boundary or a colon blink, same change-gated pattern as
   `coinbase_ticker.py`. The whole composition drifts a few pixels along a
   slow ~37-minute circular path so an idle screen doesn't park the same

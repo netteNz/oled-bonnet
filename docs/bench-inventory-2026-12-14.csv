@@ -1,0 +1,31 @@
+﻿name,detail,cat,qty,iface,addr,logic,status,notes
+Adafruit MacroPad RP2040,"12 keys, rotary encoder, built-in SH1106 OLED on SPI",Boards,1,"STEMMA QT (I²C), USB HID",,3.3V,owned,Can host the PCA9548 through its STEMMA QT port with no adapter wiring.
+Arduino UNO R3,"ATmega328P, 8-bit, 10-bit ADC, 2 KB SRAM",Boards,1,I²C on A4/A5,,5V,owned,Genuine Arduino. No Qwiic port; use a JST SH-to-pin cable. 2 KB SRAM fits one 128×64 framebuffer.
+Arduino UNO R4 WiFi,"Renesas RA4M1, 32-bit, 14-bit ADC",Boards,1,"I²C (Wire + Wire1/Qwiic), Wi-Fi",,5V,owned,"Primary dev board. Qwiic port is 3.3 V on Wire1, not Wire. Radio is 2.4 GHz only. Runs the Govee knob controller."
+Raspberry Pi 3 Model B+,,Boards,1,"40-pin GPIO, I²C-1",,3.3V,owned,"Hosts the 2.23"" OLED bonnet. GPIO is not 5 V tolerant."
+Raspberry Pi 4 Model B,,Boards,1,"40-pin GPIO, I²C-1",,3.3V,owned,Currently a Samba server; free for future projects. GPIO is not 5 V tolerant.
+"Acer 15.6"" Portable Monitor",,Displays,1,HDMI,,,owned,Used for Pi dashboards.
+"Adafruit 2.23"" Monochrome OLED Bonnet","SSD1305, 128×32",Displays,1,"I²C via Pi GPIO header, STEMMA QT","0x3C, 0x3D",3.3V,owned,"Pi bonnet form factor. Its STEMMA QT port carries the Pi's I²C-1 bus, so a PCA9548 or other QT device plugs straight in. Off the Pi it needs jumper wires."
+"Elegoo 0.96"" OLED","SSD1306, 128×64",Displays,3,I²C,"0x3C, 0x3D",3–5V,owned,"3-pack. Header order is usually GND, VCC, SCL, SDA. Running all three needs the mux."
+Capacitor assortment,Includes 100 nF ceramics,Analog,1 kit,,,,owned,"Filtering, decoupling, pot wiper smoothing."
+General-purpose transistors,,Analog,~2,,,,owned,Part numbers not recorded.
+Resistors,,Analog,Assorted,,,,owned,Values and counts not recorded.
+Rotary potentiometers,B10K linear,Analog,3,Analog (A0–A2),,,owned,100 nF (104) cap from wiper to one outer pin on each. Used in the OLED bar and Govee knob builds.
+Adafruit PCA9548 I²C Mux,"8 channels each, TCA9548A-compatible",Expansion,2,"I²C, 9× STEMMA QT (1 in, 8 out)","0x70, 0x71–0x77",3–5V,owned,Write a channel bitmask to select. Move one to 0x71 with the back jumpers before chaining both on one bus. 0x70 also collides with HT16K33 backpacks.
+GeeekPi 40-pin GPIO 1-to-2 Expansion Board,"1× 2×20 input, 2× 2×20 male outputs, wired in parallel",Expansion,1,"GPIO (40-pin, passive)",,3.3V,owned,"Passive splitter: both outputs carry the same 40 pins, so two HATs on it share every GPIO. They can only coexist if their pins don't overlap; I²C devices can share the bus if addresses differ. Lets the 2.23"" OLED bonnet sit beside a second board."
+GPIO extension cables / adapters,,Expansion,Assorted,GPIO,,,owned,Bonnet and breadboard connections.
+Pi GPIO expansion kit (40-pin),Breakout / extension,Expansion,1+,GPIO,,3.3V,owned,
+STEMMA QT / Qwiic cables,Incl. JST SH-to-male pin for the R3,Expansion,1+,JST SH 4-pin,,,owned,"Confirmed owned 2026-12-13, including the JST SH-to-male pin cables for the R3. STEMMA QT cable in use on the MacroPad + PCA9548 dual-OLED build."
+Adafruit VS1053 Codec + MicroSD Breakout v4,"VS1053B; MP3/AAC/OGG/WMA/FLAC/WAV/MIDI decode, OGG/WAV record; 3.3 V + 1.8 V regs",Audio & input,1,"SPI (codec + microSD), 8 GPIO",,3–5V,owned,"Shares SPI with separate selects: MP3CS (commands), XDCS (data), SDCS (card), plus DREQ and RST. Adafruit_VS1053 library. Headphone jack uses GBUF virtual ground, so never tie GBUF to GND. Into the MAX98306 use LOUT/ROUT + AGND. Product 1381. Headers unsoldered (as of 2026-11-25)."
+Aluminum rotary knobs,6 mm D-shaft,Audio & input,1 kit,,,,owned,For pots and encoders.
+MacroPad mechanical switches,,Audio & input,12,,,,owned,Installed in the MacroPad.
+MAX98306 Stereo Class-D Amp,Supply 2.7–5.5 V,Audio & input,1,Analog audio in,,,owned,Audio amplification experiments. Headers unsoldered (as of 2026-11-25).
+Momentary pushbuttons,Normally-open momentary,Audio & input,,Digital,,,owned,Arrived 2026-10-21. Count not recorded.
+Breadboards,,Tools,Multiple,,,,owned,
+Digital multimeter,,Tools,1,,,,owned,"Voltage, resistance, continuity."
+Electronic component assortment,,Tools,Various,,,,owned,Miscellaneous kit parts.
+"Jumper wires, F–F",,Tools,Assorted,,,,owned,
+"Jumper wires, M–F",,Tools,Assorted,,,,owned,
+"Jumper wires, M–M",,Tools,Assorted,,,,owned,
+microSD card,,Tools,1,SPI (via VS1053 breakout slot),,,owned,"For the VS1053 SD player. Format FAT32, 8.3 filenames in the root."
+Soldering station,,Tools,,,,,planned,"Using uncle's bench and equipment as of Nov 25, 2026 (first job: VS1053 headers). Own station not bought."

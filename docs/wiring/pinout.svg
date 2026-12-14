@@ -1,0 +1,374 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" width="1600" height="1200" role="img" aria-label="Raspberry Pi 3 B+ wiring: splitter, OLED bonnet, PCA9548 mux, GPIO loopback jumpers">
+<style>
+ .t{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:18px;fill:#212121}
+ .tb{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:18px;font-weight:700;fill:#212121}
+ .h1{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:26px;font-weight:700;fill:#212121}
+ .h2{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:20px;font-weight:700;fill:#212121}
+ .m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:18px;fill:#212121}
+ .mb{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:18px;font-weight:700}
+ .red{fill:#c62828;font-weight:700}
+ .amb{fill:#9a6300;font-weight:700}
+ .gry{fill:#616161}
+ .wht{fill:#fff}
+</style>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="20" markerHeight="20" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#546e7a"/></marker></defs>
+<rect width="1600" height="1200" fill="#ffffff"/>
+<text x="20" y="42" class="h1" text-anchor="start">Pi 3 B+ GPIO / I2C bench rig — wiring</text>
+<text x="1580" y="42" class="t gry" text-anchor="end">left → right: Pi → splitter → A: OLED → mux · B: loopback jumpers</text>
+<rect x="20" y="72" width="535" height="104" rx="6" fill="#e3f2fd" stroke="#1e88e5" stroke-width="1.5"/>
+<text x="32" y="96" class="tb" text-anchor="start">I2C bus 1</text>
+<text x="32" y="118" class="t" text-anchor="start">OLED 0x3C + mux 0x70 on the same bus</text>
+<text x="32" y="140" class="t" text-anchor="start">SDA1 = pin 3 (GPIO2) · SCL1 = pin 5 (GPIO3)</text>
+<text x="32" y="162" class="t" text-anchor="start">bus clock 1 MHz</text>
+<rect x="20" y="372" width="280" height="625" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+<text x="35" y="400" class="h2" text-anchor="start">Raspberry Pi 3 B+</text>
+<text x="35" y="424" class="t gry" text-anchor="start">pin 1 corner = SD-card end</text>
+<rect x="112.0" y="441.0" width="36" height="22" rx="3" fill="#fff" stroke="#fb8c00" stroke-width="3.5"/>
+<text x="130" y="458" class="m" text-anchor="middle" fill="#000" style="fill:#000">1</text>
+<rect x="157.0" y="441.0" width="36" height="22" rx="3" fill="#e53935" stroke="#8e0000" stroke-width="1.5"/>
+<text x="175" y="458" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">2</text>
+<rect x="112.0" y="467.0" width="36" height="22" rx="3" fill="#ffb300" stroke="#8a5a00" stroke-width="1.5"/>
+<text x="130" y="484" class="m" text-anchor="middle" fill="#000" style="fill:#000">3</text>
+<rect x="157.0" y="467.0" width="36" height="22" rx="3" fill="#e53935" stroke="#8e0000" stroke-width="1.5"/>
+<text x="175" y="484" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">4</text>
+<rect x="112.0" y="493.0" width="36" height="22" rx="3" fill="#ffb300" stroke="#8a5a00" stroke-width="1.5"/>
+<text x="130" y="510" class="m" text-anchor="middle" fill="#000" style="fill:#000">5</text>
+<rect x="157.0" y="493.0" width="36" height="22" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="175" y="510" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">6</text>
+<rect x="112.0" y="519.0" width="36" height="22" rx="3" fill="#ffb300" stroke="#8a5a00" stroke-width="1.5"/>
+<text x="130" y="536" class="m" text-anchor="middle" fill="#000" style="fill:#000">7</text>
+<rect x="157.0" y="519.0" width="36" height="22" rx="3" fill="#fff" stroke="#4e79a7" stroke-width="3.5"/>
+<text x="175" y="536" class="m" text-anchor="middle" fill="#000" style="fill:#000">8</text>
+<rect x="112.0" y="545.0" width="36" height="22" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="130" y="562" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">9</text>
+<rect x="157.0" y="545.0" width="36" height="22" rx="3" fill="#fff" stroke="#4e79a7" stroke-width="3.5"/>
+<text x="175" y="562" class="m" text-anchor="middle" fill="#000" style="fill:#000">10</text>
+<rect x="112.0" y="571.0" width="36" height="22" rx="3" fill="#fff" stroke="#59a14f" stroke-width="3.5"/>
+<text x="130" y="588" class="m" text-anchor="middle" fill="#000" style="fill:#000">11</text>
+<rect x="157.0" y="571.0" width="36" height="22" rx="3" fill="#fff" stroke="#59a14f" stroke-width="3.5"/>
+<text x="175" y="588" class="m" text-anchor="middle" fill="#000" style="fill:#000">12</text>
+<rect x="112.0" y="597.0" width="36" height="22" rx="3" fill="#fff" stroke="#b07aa1" stroke-width="3.5"/>
+<text x="130" y="614" class="m" text-anchor="middle" fill="#000" style="fill:#000">13</text>
+<rect x="157.0" y="597.0" width="36" height="22" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="175" y="614" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">14</text>
+<rect x="112.0" y="623.0" width="36" height="22" rx="3" fill="#fff" stroke="#b07aa1" stroke-width="3.5"/>
+<text x="130" y="640" class="m" text-anchor="middle" fill="#000" style="fill:#000">15</text>
+<rect x="157.0" y="623.0" width="36" height="22" rx="3" fill="#fff" stroke="#9c9a1a" stroke-width="3.5"/>
+<text x="175" y="640" class="m" text-anchor="middle" fill="#000" style="fill:#000">16</text>
+<rect x="112.0" y="649.0" width="36" height="22" rx="3" fill="#fff" stroke="#fb8c00" stroke-width="3.5"/>
+<text x="130" y="666" class="m" text-anchor="middle" fill="#000" style="fill:#000">17</text>
+<rect x="157.0" y="649.0" width="36" height="22" rx="3" fill="#fff" stroke="#9c9a1a" stroke-width="3.5"/>
+<text x="175" y="666" class="m" text-anchor="middle" fill="#000" style="fill:#000">18</text>
+<rect x="112.0" y="675.0" width="36" height="22" rx="3" fill="#fff" stroke="#17becf" stroke-width="3.5"/>
+<text x="130" y="692" class="m" text-anchor="middle" fill="#000" style="fill:#000">19</text>
+<rect x="157.0" y="675.0" width="36" height="22" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="175" y="692" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">20</text>
+<rect x="112.0" y="701.0" width="36" height="22" rx="3" fill="#fff" stroke="#17becf" stroke-width="3.5"/>
+<text x="130" y="718" class="m" text-anchor="middle" fill="#000" style="fill:#000">21</text>
+<rect x="157.0" y="701.0" width="36" height="22" rx="3" fill="#fff" stroke="#e377c2" stroke-width="3.5"/>
+<text x="175" y="718" class="m" text-anchor="middle" fill="#000" style="fill:#000">22</text>
+<rect x="112.0" y="727.0" width="36" height="22" rx="3" fill="#fff" stroke="#e377c2" stroke-width="3.5"/>
+<text x="130" y="744" class="m" text-anchor="middle" fill="#000" style="fill:#000">23</text>
+<rect x="157.0" y="727.0" width="36" height="22" rx="3" fill="#fff" stroke="#1f3f99" stroke-width="3.5"/>
+<text x="175" y="744" class="m" text-anchor="middle" fill="#000" style="fill:#000">24</text>
+<rect x="112.0" y="753.0" width="36" height="22" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="130" y="770" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">25</text>
+<rect x="157.0" y="753.0" width="36" height="22" rx="3" fill="#fff" stroke="#1f3f99" stroke-width="3.5"/>
+<text x="175" y="770" class="m" text-anchor="middle" fill="#000" style="fill:#000">26</text>
+<rect x="112.0" y="779.0" width="36" height="22" rx="3" fill="#bdbdbd" stroke="#616161" stroke-width="1.5"/>
+<text x="130" y="796" class="m" text-anchor="middle" fill="#000" style="fill:#000">27</text>
+<rect x="157.0" y="779.0" width="36" height="22" rx="3" fill="#bdbdbd" stroke="#616161" stroke-width="1.5"/>
+<text x="175" y="796" class="m" text-anchor="middle" fill="#000" style="fill:#000">28</text>
+<rect x="112.0" y="805.0" width="36" height="22" rx="3" fill="#fff" stroke="#8c5a3c" stroke-width="3.5"/>
+<text x="130" y="822" class="m" text-anchor="middle" fill="#000" style="fill:#000">29</text>
+<rect x="157.0" y="805.0" width="36" height="22" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="175" y="822" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">30</text>
+<rect x="112.0" y="831.0" width="36" height="22" rx="3" fill="#fff" stroke="#8c5a3c" stroke-width="3.5"/>
+<text x="130" y="848" class="m" text-anchor="middle" fill="#000" style="fill:#000">31</text>
+<rect x="157.0" y="831.0" width="36" height="22" rx="3" fill="#fff" stroke="#2a9d8f" stroke-width="3.5"/>
+<text x="175" y="848" class="m" text-anchor="middle" fill="#000" style="fill:#000">32</text>
+<rect x="112.0" y="857.0" width="36" height="22" rx="3" fill="#fff" stroke="#2a9d8f" stroke-width="3.5"/>
+<text x="130" y="874" class="m" text-anchor="middle" fill="#000" style="fill:#000">33</text>
+<rect x="157.0" y="857.0" width="36" height="22" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="175" y="874" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">34</text>
+<rect x="112.0" y="883.0" width="36" height="22" rx="3" fill="#fff" stroke="#c51b7d" stroke-width="3.5"/>
+<text x="130" y="900" class="m" text-anchor="middle" fill="#000" style="fill:#000">35</text>
+<rect x="157.0" y="883.0" width="36" height="22" rx="3" fill="#fff" stroke="#c51b7d" stroke-width="3.5"/>
+<text x="175" y="900" class="m" text-anchor="middle" fill="#000" style="fill:#000">36</text>
+<rect x="112.0" y="909.0" width="36" height="22" rx="3" fill="#fff" stroke="#1b7837" stroke-width="3.5"/>
+<text x="130" y="926" class="m" text-anchor="middle" fill="#000" style="fill:#000">37</text>
+<rect x="157.0" y="909.0" width="36" height="22" rx="3" fill="#fff" stroke="#1b7837" stroke-width="3.5"/>
+<text x="175" y="926" class="m" text-anchor="middle" fill="#000" style="fill:#000">38</text>
+<rect x="112.0" y="935.0" width="36" height="22" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="130" y="952" class="m" text-anchor="middle" fill="#fff" style="fill:#fff">39</text>
+<rect x="157.0" y="935.0" width="36" height="22" rx="3" fill="#fff" stroke="#6a3d9a" stroke-width="3.5"/>
+<text x="175" y="952" class="m" text-anchor="middle" fill="#000" style="fill:#000">40</text>
+<text x="104" y="458" class="t" text-anchor="end">pin 1 ▶</text>
+<path d="M108 443 v70" stroke="#9a6300" stroke-width="2.5" fill="none"/>
+<text x="102" y="510" class="t amb" text-anchor="end">OLED ▶</text>
+<text x="104" y="796" class="t gry" text-anchor="end">ID ▶</text>
+<path d="M199 443 v44" stroke="#c62828" stroke-width="2.5" fill="none"/>
+<text x="206" y="458" class="t red" text-anchor="start">DO NOT</text>
+<text x="206" y="484" class="t red" text-anchor="start">JUMPER</text>
+<text x="201" y="796" class="t gry" text-anchor="start">◀ ID</text>
+<text x="35" y="985" class="t gry" text-anchor="start">odd = inner · even = edge row</text>
+<polygon points="300,438 345,482 345,688 300,960" fill="#b0bec5" opacity="0.55"/>
+<rect x="330" y="410" width="235" height="345" rx="10" fill="#f3e5f5" stroke="#6a1b9a" stroke-width="2"/>
+<text x="342" y="438" class="h2" text-anchor="start">GeeekPi 40-pin</text>
+<text x="342" y="462" class="t" text-anchor="start">1-to-2 expansion</text>
+<rect x="345" y="480" width="25" height="210" rx="3" fill="#455a64" stroke="#263238" stroke-width="1.5"/>
+<text x="0" y="0" class="t wht" text-anchor="middle" transform="translate(363 585) rotate(-90)">INPUT (female, on Pi)</text>
+<rect x="525" y="480" width="25" height="90" rx="3" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
+<rect x="525" y="600" width="25" height="90" rx="3" fill="#cfd8dc" stroke="#455a64" stroke-width="1.5"/>
+<path d="M370 585 H388 V540 H525 M388 585 V650 H525" stroke="#6a1b9a" stroke-width="4" fill="none"/>
+<text x="396" y="530" class="tb" text-anchor="start">Output A</text>
+<text x="396" y="564" class="t gry" text-anchor="start">male 2×20</text>
+<text x="396" y="640" class="tb" text-anchor="start">Output B</text>
+<text x="396" y="674" class="t gry" text-anchor="start">male 2×20</text>
+<text x="342" y="716" class="t" text-anchor="start">wired in parallel:</text>
+<text x="342" y="740" class="t" text-anchor="start">out pin N = Pi pin N</text>
+<rect x="330" y="768" width="235" height="104" rx="6" fill="#f3e5f5" stroke="#6a1b9a" stroke-width="1.5"/>
+<text x="342" y="792" class="t" text-anchor="start">Outputs A and B are the</text>
+<text x="342" y="814" class="t" text-anchor="start">same nets — a jumper on</text>
+<text x="342" y="836" class="t" text-anchor="start">B loops the Pi's own</text>
+<text x="342" y="858" class="t" text-anchor="start">pins.</text>
+<path d="M550 525 H576 V205 H598" stroke="#546e7a" stroke-width="8" fill="none" marker-end="url(#arr)"/>
+<path d="M550 645 H598" stroke="#546e7a" stroke-width="8" fill="none" marker-end="url(#arr)"/>
+<rect x="600" y="72" width="300" height="293" rx="10" fill="#fff8e1" stroke="#ef6c00" stroke-width="2"/>
+<text x="614" y="100" class="h2" text-anchor="start">OLED bonnet (2.23")</text>
+<text x="614" y="124" class="t" text-anchor="start">128×32 SSD1305 · I2C 0x3C</text>
+<rect x="616" y="140" width="220" height="64" rx="4" fill="#111" stroke="#000" stroke-width="1"/>
+<text x="726" y="179" class="m" text-anchor="middle" style="fill:#7fdbff">128×32</text>
+<rect x="880" y="150" width="20" height="44" rx="2" fill="#212121" stroke="#000" stroke-width="1"/>
+<text x="872" y="178" class="tb" text-anchor="end">QT</text>
+<text x="614" y="232" class="t amb" text-anchor="start">uses: pin 3 GPIO2 SDA1</text>
+<text x="614" y="256" class="t amb" text-anchor="start">pin 5 GPIO3 SCL1</text>
+<text x="614" y="280" class="t amb" text-anchor="start">pin 7 GPIO4 = panel RESET</text>
+<text x="614" y="304" class="t" text-anchor="start">+ power/GND from header</text>
+<text x="614" y="340" class="t gry" text-anchor="start">on Output A (full 2×20)</text>
+<line x1="900" y1="158" x2="1010" y2="158" stroke="#000000" stroke-width="5"/>
+<line x1="900" y1="167" x2="1010" y2="167" stroke="#e53935" stroke-width="5"/>
+<line x1="900" y1="176" x2="1010" y2="176" stroke="#1e88e5" stroke-width="5"/>
+<line x1="900" y1="185" x2="1010" y2="185" stroke="#fdd835" stroke-width="5"/>
+<text x="955" y="144" class="t" text-anchor="middle">JST-SH</text>
+<text x="955" y="218" class="t" text-anchor="middle">4-wire</text>
+<rect x="1010" y="72" width="570" height="293" rx="10" fill="#e0f7fa" stroke="#00838f" stroke-width="2"/>
+<rect x="1010" y="150" width="20" height="44" rx="2" fill="#212121" stroke="#000" stroke-width="1"/>
+<text x="1040" y="100" class="h2" text-anchor="start">Adafruit PCA9548 8-ch STEMMA QT I2C mux</text>
+<text x="1040" y="124" class="t" text-anchor="start">I2C 0x70 (A0–A2 jumpers open) · upstream ◀</text>
+<rect x="1070" y="152" width="54" height="44" rx="4" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1097" y="180" class="m gry" text-anchor="middle">ch0</text>
+<rect x="1132" y="152" width="54" height="44" rx="4" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1159" y="180" class="m gry" text-anchor="middle">ch1</text>
+<rect x="1194" y="152" width="54" height="44" rx="4" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1221" y="180" class="m gry" text-anchor="middle">ch2</text>
+<rect x="1256" y="152" width="54" height="44" rx="4" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1283" y="180" class="m gry" text-anchor="middle">ch3</text>
+<rect x="1318" y="152" width="54" height="44" rx="4" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1345" y="180" class="m gry" text-anchor="middle">ch4</text>
+<rect x="1380" y="152" width="54" height="44" rx="4" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1407" y="180" class="m gry" text-anchor="middle">ch5</text>
+<rect x="1442" y="152" width="54" height="44" rx="4" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1469" y="180" class="m gry" text-anchor="middle">ch6</text>
+<rect x="1504" y="152" width="54" height="44" rx="4" fill="#e0e0e0" stroke="#9e9e9e" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1531" y="180" class="m gry" text-anchor="middle">ch7</text>
+<text x="1070" y="220" class="t gry" text-anchor="start">no device on any channel</text>
+<rect x="1030" y="232" width="535" height="60" rx="6" fill="#ffebee" stroke="#c62828" stroke-width="1.5"/>
+<text x="1042" y="256" class="t" text-anchor="start">PCA9548A rated ≤400 kHz — running out of spec;</text>
+<text x="1042" y="278" class="t" text-anchor="start">1 MHz stress test pending</text>
+<rect x="1030" y="298" width="535" height="60" rx="6" fill="#f5f5f5" stroke="#9e9e9e" stroke-width="1.5"/>
+<text x="1042" y="322" class="t" text-anchor="start">ch0–ch7 empty — only upstream + control</text>
+<text x="1042" y="344" class="t" text-anchor="start">register testable · bench test pending</text>
+<rect x="600" y="375" width="590" height="595" rx="10" fill="#fafafa" stroke="#455a64" stroke-width="2"/>
+<text x="614" y="402" class="h2" text-anchor="start">Output B — GPIO loopback jumpers</text>
+<text x="614" y="426" class="t gry" text-anchor="start">female–female wires · label = phys# / name</text>
+<rect x="798.0" y="442.0" width="30" height="20" rx="3" fill="#fff" stroke="#fb8c00" stroke-width="3.5"/>
+<text x="790.0" y="458" class="m" text-anchor="end">1 / 3V3</text>
+<rect x="968.0" y="442.0" width="30" height="20" rx="3" fill="#e53935" stroke="#8e0000" stroke-width="1.5"/>
+<text x="1006.0" y="458" class="m" text-anchor="start">2 / 5V</text>
+<rect x="798.0" y="468.0" width="30" height="20" rx="3" fill="#ffb300" stroke="#8a5a00" stroke-width="1.5"/>
+<text x="790.0" y="484" class="m" text-anchor="end">3 / GPIO2 SDA1</text>
+<rect x="968.0" y="468.0" width="30" height="20" rx="3" fill="#e53935" stroke="#8e0000" stroke-width="1.5"/>
+<text x="1006.0" y="484" class="m" text-anchor="start">4 / 5V</text>
+<rect x="798.0" y="494.0" width="30" height="20" rx="3" fill="#ffb300" stroke="#8a5a00" stroke-width="1.5"/>
+<text x="790.0" y="510" class="m" text-anchor="end">5 / GPIO3 SCL1</text>
+<rect x="968.0" y="494.0" width="30" height="20" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="1006.0" y="510" class="m" text-anchor="start">6 / GND</text>
+<rect x="798.0" y="520.0" width="30" height="20" rx="3" fill="#ffb300" stroke="#8a5a00" stroke-width="1.5"/>
+<text x="790.0" y="536" class="m" text-anchor="end">7 / GPIO4</text>
+<rect x="968.0" y="520.0" width="30" height="20" rx="3" fill="#fff" stroke="#4e79a7" stroke-width="3.5"/>
+<text x="1006.0" y="536" class="m" text-anchor="start">8 / GPIO14 TXD</text>
+<rect x="798.0" y="546.0" width="30" height="20" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="790.0" y="562" class="m" text-anchor="end">9 / GND</text>
+<rect x="968.0" y="546.0" width="30" height="20" rx="3" fill="#fff" stroke="#4e79a7" stroke-width="3.5"/>
+<text x="1006.0" y="562" class="m" text-anchor="start">10 / GPIO15 RXD</text>
+<rect x="798.0" y="572.0" width="30" height="20" rx="3" fill="#fff" stroke="#59a14f" stroke-width="3.5"/>
+<text x="790.0" y="588" class="m" text-anchor="end">11 / GPIO17</text>
+<rect x="968.0" y="572.0" width="30" height="20" rx="3" fill="#fff" stroke="#59a14f" stroke-width="3.5"/>
+<text x="1006.0" y="588" class="m" text-anchor="start">12 / GPIO18</text>
+<rect x="798.0" y="598.0" width="30" height="20" rx="3" fill="#fff" stroke="#b07aa1" stroke-width="3.5"/>
+<text x="790.0" y="614" class="m" text-anchor="end">13 / GPIO27</text>
+<rect x="968.0" y="598.0" width="30" height="20" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="1006.0" y="614" class="m" text-anchor="start">14 / GND</text>
+<rect x="798.0" y="624.0" width="30" height="20" rx="3" fill="#fff" stroke="#b07aa1" stroke-width="3.5"/>
+<text x="790.0" y="640" class="m" text-anchor="end">15 / GPIO22</text>
+<rect x="968.0" y="624.0" width="30" height="20" rx="3" fill="#fff" stroke="#9c9a1a" stroke-width="3.5"/>
+<text x="1006.0" y="640" class="m" text-anchor="start">16 / GPIO23</text>
+<rect x="798.0" y="650.0" width="30" height="20" rx="3" fill="#fff" stroke="#fb8c00" stroke-width="3.5"/>
+<text x="790.0" y="666" class="m" text-anchor="end">17 / 3V3</text>
+<rect x="968.0" y="650.0" width="30" height="20" rx="3" fill="#fff" stroke="#9c9a1a" stroke-width="3.5"/>
+<text x="1006.0" y="666" class="m" text-anchor="start">18 / GPIO24</text>
+<rect x="798.0" y="676.0" width="30" height="20" rx="3" fill="#fff" stroke="#17becf" stroke-width="3.5"/>
+<text x="790.0" y="692" class="m" text-anchor="end">19 / GPIO10</text>
+<rect x="968.0" y="676.0" width="30" height="20" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="1006.0" y="692" class="m" text-anchor="start">20 / GND</text>
+<rect x="798.0" y="702.0" width="30" height="20" rx="3" fill="#fff" stroke="#17becf" stroke-width="3.5"/>
+<text x="790.0" y="718" class="m" text-anchor="end">21 / GPIO9</text>
+<rect x="968.0" y="702.0" width="30" height="20" rx="3" fill="#fff" stroke="#e377c2" stroke-width="3.5"/>
+<text x="1006.0" y="718" class="m" text-anchor="start">22 / GPIO25</text>
+<rect x="798.0" y="728.0" width="30" height="20" rx="3" fill="#fff" stroke="#e377c2" stroke-width="3.5"/>
+<text x="790.0" y="744" class="m" text-anchor="end">23 / GPIO11</text>
+<rect x="968.0" y="728.0" width="30" height="20" rx="3" fill="#fff" stroke="#1f3f99" stroke-width="3.5"/>
+<text x="1006.0" y="744" class="m" text-anchor="start">24 / GPIO8</text>
+<rect x="798.0" y="754.0" width="30" height="20" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="790.0" y="770" class="m" text-anchor="end">25 / GND</text>
+<rect x="968.0" y="754.0" width="30" height="20" rx="3" fill="#fff" stroke="#1f3f99" stroke-width="3.5"/>
+<text x="1006.0" y="770" class="m" text-anchor="start">26 / GPIO7</text>
+<rect x="798.0" y="780.0" width="30" height="20" rx="3" fill="#bdbdbd" stroke="#616161" stroke-width="1.5"/>
+<text x="790.0" y="796" class="m" text-anchor="end">27 / GPIO0 ID_SD</text>
+<rect x="968.0" y="780.0" width="30" height="20" rx="3" fill="#bdbdbd" stroke="#616161" stroke-width="1.5"/>
+<text x="1006.0" y="796" class="m" text-anchor="start">28 / GPIO1 ID_SC</text>
+<rect x="798.0" y="806.0" width="30" height="20" rx="3" fill="#fff" stroke="#8c5a3c" stroke-width="3.5"/>
+<text x="790.0" y="822" class="m" text-anchor="end">29 / GPIO5</text>
+<rect x="968.0" y="806.0" width="30" height="20" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="1006.0" y="822" class="m" text-anchor="start">30 / GND</text>
+<rect x="798.0" y="832.0" width="30" height="20" rx="3" fill="#fff" stroke="#8c5a3c" stroke-width="3.5"/>
+<text x="790.0" y="848" class="m" text-anchor="end">31 / GPIO6</text>
+<rect x="968.0" y="832.0" width="30" height="20" rx="3" fill="#fff" stroke="#2a9d8f" stroke-width="3.5"/>
+<text x="1006.0" y="848" class="m" text-anchor="start">32 / GPIO12</text>
+<rect x="798.0" y="858.0" width="30" height="20" rx="3" fill="#fff" stroke="#2a9d8f" stroke-width="3.5"/>
+<text x="790.0" y="874" class="m" text-anchor="end">33 / GPIO13</text>
+<rect x="968.0" y="858.0" width="30" height="20" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="1006.0" y="874" class="m" text-anchor="start">34 / GND</text>
+<rect x="798.0" y="884.0" width="30" height="20" rx="3" fill="#fff" stroke="#c51b7d" stroke-width="3.5"/>
+<text x="790.0" y="900" class="m" text-anchor="end">35 / GPIO19</text>
+<rect x="968.0" y="884.0" width="30" height="20" rx="3" fill="#fff" stroke="#c51b7d" stroke-width="3.5"/>
+<text x="1006.0" y="900" class="m" text-anchor="start">36 / GPIO16</text>
+<rect x="798.0" y="910.0" width="30" height="20" rx="3" fill="#fff" stroke="#1b7837" stroke-width="3.5"/>
+<text x="790.0" y="926" class="m" text-anchor="end">37 / GPIO26</text>
+<rect x="968.0" y="910.0" width="30" height="20" rx="3" fill="#fff" stroke="#1b7837" stroke-width="3.5"/>
+<text x="1006.0" y="926" class="m" text-anchor="start">38 / GPIO20</text>
+<rect x="798.0" y="936.0" width="30" height="20" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="790.0" y="952" class="m" text-anchor="end">39 / GND</text>
+<rect x="968.0" y="936.0" width="30" height="20" rx="3" fill="#fff" stroke="#6a3d9a" stroke-width="3.5"/>
+<text x="1006.0" y="952" class="m" text-anchor="start">40 / GPIO21</text>
+<path d="M962.0 443 v44" stroke="#c62828" stroke-width="2.5" fill="none"/>
+<text x="956.0" y="458" class="t red" text-anchor="end">DO NOT</text>
+<text x="956.0" y="484" class="t red" text-anchor="end">JUMPER</text>
+<path d="M834.0 469 v70" stroke="#9a6300" stroke-width="2.5" fill="none"/>
+<text x="842.0" y="510" class="t amb" text-anchor="start">in use</text>
+<text x="842.0" y="536" class="t amb" text-anchor="start">by OLED</text>
+<text x="898.0" y="796" class="t gry" text-anchor="middle">◀ reserved ▶</text>
+<path d="M968.0 530 C908.0 530 908.0 556 968.0 556" stroke="#4e79a7" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="968.0" cy="530" r="4.5" fill="#4e79a7"/>
+<circle cx="968.0" cy="556" r="4.5" fill="#4e79a7"/>
+<path d="M828.0 582 Q898.0 562 968.0 582" stroke="#59a14f" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="828.0" cy="582" r="4.5" fill="#59a14f"/>
+<circle cx="968.0" cy="582" r="4.5" fill="#59a14f"/>
+<path d="M828.0 608 C888.0 608 888.0 634 828.0 634" stroke="#b07aa1" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="828.0" cy="608" r="4.5" fill="#b07aa1"/>
+<circle cx="828.0" cy="634" r="4.5" fill="#b07aa1"/>
+<path d="M968.0 634 C908.0 634 908.0 660 968.0 660" stroke="#9c9a1a" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="968.0" cy="634" r="4.5" fill="#9c9a1a"/>
+<circle cx="968.0" cy="660" r="4.5" fill="#9c9a1a"/>
+<path d="M828.0 686 C888.0 686 888.0 712 828.0 712" stroke="#17becf" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="828.0" cy="686" r="4.5" fill="#17becf"/>
+<circle cx="828.0" cy="712" r="4.5" fill="#17becf"/>
+<path d="M828.0 738 C898.0 738 898.0 712 968.0 712" stroke="#e377c2" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="828.0" cy="738" r="4.5" fill="#e377c2"/>
+<circle cx="968.0" cy="712" r="4.5" fill="#e377c2"/>
+<path d="M968.0 738 C908.0 738 908.0 764 968.0 764" stroke="#1f3f99" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="968.0" cy="738" r="4.5" fill="#1f3f99"/>
+<circle cx="968.0" cy="764" r="4.5" fill="#1f3f99"/>
+<path d="M828.0 816 C888.0 816 888.0 842 828.0 842" stroke="#8c5a3c" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="828.0" cy="816" r="4.5" fill="#8c5a3c"/>
+<circle cx="828.0" cy="842" r="4.5" fill="#8c5a3c"/>
+<path d="M828.0 868 C898.0 868 898.0 842 968.0 842" stroke="#2a9d8f" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="828.0" cy="868" r="4.5" fill="#2a9d8f"/>
+<circle cx="968.0" cy="842" r="4.5" fill="#2a9d8f"/>
+<path d="M828.0 894 Q898.0 874 968.0 894" stroke="#c51b7d" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="828.0" cy="894" r="4.5" fill="#c51b7d"/>
+<circle cx="968.0" cy="894" r="4.5" fill="#c51b7d"/>
+<path d="M828.0 920 Q898.0 900 968.0 920" stroke="#1b7837" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="828.0" cy="920" r="4.5" fill="#1b7837"/>
+<circle cx="968.0" cy="920" r="4.5" fill="#1b7837"/>
+<path d="M828.0 920 C898.0 920 898.0 946 968.0 946" stroke="#6a3d9a" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="10 6"/>
+<circle cx="828.0" cy="920" r="4.5" fill="#6a3d9a"/>
+<circle cx="968.0" cy="946" r="4.5" fill="#6a3d9a"/>
+<rect x="1205" y="375" width="375" height="335" rx="8" fill="#ffffff" stroke="#455a64" stroke-width="1.5"/>
+<text x="1218" y="400" class="tb" text-anchor="start">Output B jumper pairs</text>
+<line x1="1218" y1="422.0" x2="1256" y2="422.0" stroke="#4e79a7" stroke-width="5"/>
+<text x="1266" y="428.0" class="m" text-anchor="start"> 8–10 BCM 14 ↔ 15</text>
+<line x1="1218" y1="445.5" x2="1256" y2="445.5" stroke="#59a14f" stroke-width="5"/>
+<text x="1266" y="451.5" class="m" text-anchor="start">11–12 BCM 17 ↔ 18</text>
+<line x1="1218" y1="469.0" x2="1256" y2="469.0" stroke="#b07aa1" stroke-width="5"/>
+<text x="1266" y="475.0" class="m" text-anchor="start">13–15 BCM 27 ↔ 22</text>
+<line x1="1218" y1="492.5" x2="1256" y2="492.5" stroke="#9c9a1a" stroke-width="5"/>
+<text x="1266" y="498.5" class="m" text-anchor="start">16–18 BCM 23 ↔ 24</text>
+<line x1="1218" y1="516.0" x2="1256" y2="516.0" stroke="#17becf" stroke-width="5"/>
+<text x="1266" y="522.0" class="m" text-anchor="start">19–21 BCM 10 ↔ 9 </text>
+<line x1="1218" y1="539.5" x2="1256" y2="539.5" stroke="#e377c2" stroke-width="5"/>
+<text x="1266" y="545.5" class="m" text-anchor="start">22–23 BCM 25 ↔ 11</text>
+<line x1="1218" y1="563.0" x2="1256" y2="563.0" stroke="#1f3f99" stroke-width="5"/>
+<text x="1266" y="569.0" class="m" text-anchor="start">24–26 BCM  8 ↔ 7 </text>
+<line x1="1218" y1="586.5" x2="1256" y2="586.5" stroke="#8c5a3c" stroke-width="5"/>
+<text x="1266" y="592.5" class="m" text-anchor="start">29–31 BCM  5 ↔ 6 </text>
+<line x1="1218" y1="610.0" x2="1256" y2="610.0" stroke="#2a9d8f" stroke-width="5"/>
+<text x="1266" y="616.0" class="m" text-anchor="start">32–33 BCM 12 ↔ 13</text>
+<line x1="1218" y1="633.5" x2="1256" y2="633.5" stroke="#c51b7d" stroke-width="5"/>
+<text x="1266" y="639.5" class="m" text-anchor="start">35–36 BCM 19 ↔ 16</text>
+<line x1="1218" y1="657.0" x2="1256" y2="657.0" stroke="#1b7837" stroke-width="5"/>
+<text x="1266" y="663.0" class="m" text-anchor="start">37–38 BCM 26 ↔ 20</text>
+<line x1="1218" y1="680.5" x2="1256" y2="680.5" stroke="#6a3d9a" stroke-width="5" stroke-dasharray="8 5"/>
+<text x="1266" y="686.5" class="m" text-anchor="start">37–40 BCM 26 ↔ 21 pass 2</text>
+<rect x="1205" y="722" width="375" height="104" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1217" y="746" class="tb" text-anchor="start">Loopback test method</text>
+<text x="1217" y="768" class="t" text-anchor="start">pins are inputs only; one pin's pull</text>
+<text x="1217" y="790" class="t" text-anchor="start">toggles, the partner must follow</text>
+<text x="1217" y="812" class="t" text-anchor="start">1-0-1-0-1-0. No pin is ever driven.</text>
+<rect x="1205" y="838" width="375" height="60" rx="6" fill="#ede7f6" stroke="#6a3d9a" stroke-width="1.5"/>
+<text x="1217" y="862" class="t" text-anchor="start">Pin 37: pass 1 → 38 (solid);</text>
+<text x="1217" y="884" class="t" text-anchor="start">pass 2 wire moved 38 → 40 (dashed).</text>
+<rect x="20" y="1010" width="1560" height="180" rx="8" fill="#f5f5f5" stroke="#9e9e9e" stroke-width="1.5"/>
+<text x="35" y="1038" class="h2" text-anchor="start">Legend</text>
+<text x="35" y="1066" class="tb" text-anchor="start">STEMMA QT cable (JST-SH)</text>
+<line x1="35" y1="1086" x2="75" y2="1086" stroke="#000000" stroke-width="6"/>
+<text x="85" y="1092" class="t" text-anchor="start">black — GND</text>
+<line x1="35" y1="1110" x2="75" y2="1110" stroke="#e53935" stroke-width="6"/>
+<text x="85" y="1116" class="t" text-anchor="start">red — 3V3</text>
+<line x1="35" y1="1134" x2="75" y2="1134" stroke="#1e88e5" stroke-width="6"/>
+<text x="85" y="1140" class="t" text-anchor="start">blue — SDA</text>
+<line x1="35" y1="1158" x2="75" y2="1158" stroke="#fdd835" stroke-width="6"/>
+<text x="85" y="1164" class="t" text-anchor="start">yellow — SCL</text>
+<text x="330" y="1066" class="tb" text-anchor="start">Pin fill (Pi header + Output B)</text>
+<rect x="330" y="1076" width="30" height="20" rx="3" fill="#e53935" stroke="#8e0000" stroke-width="1.5"/>
+<text x="370" y="1092" class="t" text-anchor="start">5V — DO NOT JUMPER (2, 4)</text>
+<rect x="330" y="1104" width="30" height="20" rx="3" fill="#ffb300" stroke="#8a5a00" stroke-width="1.5"/>
+<text x="370" y="1120" class="t" text-anchor="start">in use by OLED (3, 5, 7)</text>
+<rect x="330" y="1132" width="30" height="20" rx="3" fill="#bdbdbd" stroke="#616161" stroke-width="1.5"/>
+<text x="370" y="1148" class="t" text-anchor="start">reserved, ID EEPROM (27, 28)</text>
+<rect x="660" y="1076" width="30" height="20" rx="3" fill="#fff" stroke="#fb8c00" stroke-width="3.5"/>
+<text x="700" y="1092" class="t" text-anchor="start">3V3 (1, 17) — orange outline</text>
+<rect x="660" y="1104" width="30" height="20" rx="3" fill="#212121" stroke="#212121" stroke-width="1.5"/>
+<text x="700" y="1120" class="t" text-anchor="start">GND — 6 9 14 20 25 30 34 39</text>
+<rect x="660" y="1132" width="30" height="20" rx="3" fill="#fff" stroke="#4e79a7" stroke-width="3.5"/>
+<text x="700" y="1148" class="t" text-anchor="start">tested GPIO — outline = pair color</text>
+<text x="1060" y="1066" class="tb" text-anchor="start">Jumper wires</text>
+<line x1="1060" y1="1086" x2="1100" y2="1086" stroke="#424242" stroke-width="4"/>
+<text x="1110" y="1092" class="t" text-anchor="start">solid = pass 1</text>
+<line x1="1060" y1="1114" x2="1100" y2="1114" stroke="#424242" stroke-width="4" stroke-dasharray="10 6"/>
+<text x="1110" y="1120" class="t" text-anchor="start">dashed = pass 2 (37 → 40)</text>
+<text x="1360" y="1066" class="tb" text-anchor="start">I2C bus 1 · 1 MHz</text>
+<text x="1360" y="1092" class="m" text-anchor="start">0x3C — OLED (SSD1305)</text>
+<text x="1360" y="1120" class="m" text-anchor="start">0x70 — mux (PCA9548)</text>
+</svg>

@@ -547,11 +547,10 @@ def test_stale_weather_draws_no_data_graphics():
     from oled_hud.hud.views import HourlyView, WeatherNowView
     stale = _weather_snap(ttl=1.0, at=0.0)  # aged out by NOW
     now_c, hourly_c, fc_c = (_canvas(v, stale) for v in _weather_views())
-    # Hourly: no polyline/dot in the graph rows, no icons in the strip.
-    # (only the centred "--" placeholder, at rows 14+, may be lit.)
-    assert not hourly_c[5:13, : HourlyView.GRAPH_W].any()
-    assert not hourly_c[23:26, : HourlyView.GRAPH_W].any()
-    assert not hourly_c[7:17, HourlyView.STRIP_X:].any()
+    # Hourly: no hour labels or icons or pop (rows 0-6, 7-16, 27+); only the
+    # "--" placeholders may be lit.
+    assert not hourly_c[0:13].any() and not hourly_c[23:].any()
+    assert hourly_c[14:22].any()
     # Forecast: no icon area (rows 7..16) in any column.
     assert not fc_c[7:17].any()
     # Now: no condition icon, no wind arrow.
@@ -612,47 +611,58 @@ def test_hour_label_is_local_twelve_hour():
     assert hour_label("2026-10-05T09:00") == "9a"
 
 
-def test_hourly_strip_columns_are_plus_6h_and_plus_12h_from_the_fixture():
+def test_hourly_columns_use_indices_3_6_9_12_with_labels_from_time_strings():
     from oled_hud.hud.views import HourlyView
+    assert HourlyView.HOURS_AHEAD == (3, 6, 9, 12)
     view = HourlyView()
-    # Index 0 is the current hour (13:00), so +6h is 19:00 ("7p") and +12h
-    # is 01:00 ("1a"); the label is the only text in each column's top rows.
     base = _canvas(view, _weather_snap())
-    changed = _weather_snap()
-    t = list(changed["wx.hourly"].value)
-    t[6] = ("2026-10-05T20:00",) + t[6][1:]  # relabel +6h as 8p
-    changed["wx.hourly"] = Reading("wx.hourly", tuple(t), NOW, 600.0)
-    other = _canvas(view, changed)
-    col1 = slice(HourlyView.STRIP_X, HourlyView.STRIP_X + HourlyView.COL_W)
-    col2 = slice(HourlyView.STRIP_X + HourlyView.COL_W, 128)
-    assert not np.array_equal(base[0:6, col1], other[0:6, col1])
-    assert np.array_equal(base[:, col2], other[:, col2])
+    w = HourlyView.COL_W
+    # Relabelling the time of one index changes exactly that column's label rows.
+    for k, idx in enumerate(HourlyView.HOURS_AHEAD):
+        changed = _weather_snap()
+        series = list(changed["wx.hourly"].value)
+        series[idx] = ("2026-10-05T20:00",) + series[idx][1:]
+        changed["wx.hourly"] = Reading("wx.hourly", tuple(series), NOW, 600.0)
+        other = _canvas(view, changed)
+        for j in range(4):
+            col = np.s_[:, j * w : (j + 1) * w]
+            assert np.array_equal(base[col], other[col]) == (j != k), (idx, j)
+    # An index outside the four doesn't appear anywhere.
+    unused = _weather_snap()
+    series = list(unused["wx.hourly"].value)
+    series[4] = ("2026-10-05T20:00", 99.0, 99.0, 95)
+    unused["wx.hourly"] = Reading("wx.hourly", tuple(series), NOW, 600.0)
+    assert np.array_equal(base, _canvas(view, unused))
 
 
-def test_hourly_has_divider_and_graph_start_dot():
+def test_hourly_has_no_graph_or_divider():
     from oled_hud.hud.views import HourlyView
     canvas = _canvas(HourlyView(), _weather_snap())
-    assert canvas[:, HourlyView.DIVIDER_X].all()
-    # The "now" point is a filled 3x3 dot.
-    ys = np.flatnonzero(canvas[:, HourlyView.X_FIRST])
-    y = next(y for y in ys if canvas[y - 1 : y + 2, HourlyView.X_FIRST - 1 : HourlyView.X_FIRST + 2].all())
-    assert 7 <= y <= 24
+    assert not canvas[:, 31].all() and not canvas[:, 63].all()
+    # Columns are blank between the icon and temperature rows' edges: nothing
+    # is drawn in the 2px gutters between columns.
+    for edge in (30, 31, 62, 63, 94, 95):
+        assert not canvas[:, edge].any(), edge
 
 
-def test_hourly_stays_inside_its_regions():
+def test_hourly_unknown_code_draws_no_icon():
     from oled_hud.hud.views import HourlyView
-    canvas = _canvas(HourlyView(), _weather_snap())
-    assert not canvas[:, HourlyView.GRAPH_W : HourlyView.DIVIDER_X].any()  # gutter before the rule
+    snapshot = _weather_snap()
+    series = list(snapshot["wx.hourly"].value)
+    series[3] = series[3][:3] + (1234,)
+    snapshot["wx.hourly"] = Reading("wx.hourly", tuple(series), NOW, 600.0)
+    canvas = _canvas(HourlyView(), snapshot)
+    assert not canvas[7:17, 0 : HourlyView.COL_W].any()
+    assert canvas[7:17, HourlyView.COL_W : 2 * HourlyView.COL_W].any()
 
 
-def test_hourly_flat_day_is_not_stretched():
+def test_hourly_null_pop_shows_dashes():
     from oled_hud.hud.views import HourlyView
-    flat = tuple((f"2026-10-05T{h:02d}:00", 52.0 + (h % 2) * 0.1, None, 3) for h in range(13))
-    canvas = _canvas(HourlyView(), {"wx.hourly": Reading("wx.hourly", flat, NOW, 600.0)})
-    graph = canvas[HourlyView.Y_TOP - 1 : HourlyView.Y_BOTTOM + 2, : HourlyView.GRAPH_W]
-    rows = np.flatnonzero(graph.any(axis=1))
-    # Under the minimum range the line hugs the middle instead of spanning the plot.
-    assert rows.max() - rows.min() <= 4
+    series = tuple((f"2026-10-05T{h:02d}:00", 50.0 + h, None, 3) for h in range(13))
+    canvas = _canvas(HourlyView(), {"wx.hourly": Reading("wx.hourly", series, NOW, 600.0)})
+    full = _canvas(HourlyView(), _weather_snap())
+    assert canvas[27:32].any()  # "--%" style placeholder still drawn
+    assert not np.array_equal(canvas[27:32], full[27:32])
 
 
 def test_hourly_null_pop_and_code_render_without_a_crash():

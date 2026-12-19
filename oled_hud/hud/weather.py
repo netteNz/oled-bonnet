@@ -4,7 +4,7 @@ The request asks for the current conditions, the next 12 hours and the next
 3 days at once. One poll every 10 minutes is a quarter of Open-Meteo's
 courtesy budget and, more to the point, means every weather view reads the
 same moment of the same model run -- four producers polling at staggered
-times could show a "now" that disagrees with the hourly graph beside it.
+times could show a "now" that disagrees with the hourly strip beside it.
 
 Parsers are pure functions over the decoded JSON (design rule 4), so the
 tests run against a fixture file with no network. A JSON `null` -- common

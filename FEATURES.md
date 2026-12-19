@@ -93,10 +93,8 @@ number.
 - `now` -- temperature in big type and `feels NN` on the left, a hand-drawn
   20x20 condition icon in the middle, and the condition word, humidity and
   wind (speed, compass point, arrow toward) on the right.
-- `hourly` -- a graph and a strip. Left: the next 12 hours as a temperature
-  line with an hourly tick, a dot at now, and H/L (autoscaled, never tighter
-  than 8 degrees F so a flat day stays flat). Right: the +6h and +12h hours,
-  each with its local hour, icon, temperature and chance of rain.
+- `hourly` -- four columns for +3h, +6h, +9h and +12h, laid out like the
+  `forecast` columns: local hour, icon, temperature and chance of rain.
 - `forecast` -- three day columns (`TODAY`, then weekdays) with an icon,
   hi/lo and chance of rain.
 

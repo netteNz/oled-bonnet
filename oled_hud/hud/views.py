@@ -597,16 +597,6 @@ class WeatherNowView(View):
             f.draw(canvas, compass(deg), ax + 9, y)
 
 
-def _polyline(canvas: np.ndarray, pts: list[tuple[int, int]]) -> None:
-    """Connect integer points with 1px lines. Steps are the longer axis, so
-    steep segments have no gaps."""
-    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-        n = max(abs(x1 - x0), abs(y1 - y0), 1)
-        xs = np.rint(np.linspace(x0, x1, n + 1)).astype(int)
-        ys = np.rint(np.linspace(y0, y1, n + 1)).astype(int)
-        canvas[ys, xs] = True
-
-
 def hour_label(iso: str) -> str:
     """"2026-10-05T15:00" -> "3p". The series is already local time
     (`timezone=auto`), so this is a slice, not a conversion."""
@@ -615,76 +605,32 @@ def hour_label(iso: str) -> str:
 
 
 class HourlyView(View):
-    """The next 12 hours, split into a graph and a strip.
+    """Four hours ahead as four 32px columns: +3h, +6h, +9h, +12h.
 
-    Left 62px: temperature as a polyline with a tick at every hour, a 3px
-    dot at "now", the series high/low above and "now" / "+12h" below. A
-    first version put a bare 98px line and rain bars on the whole panel and
-    was hard to read, so the graph is smaller and the rain chance moved to
-    the strip as numbers.
+    Each column is laid out like a `ForecastView` column (same rows, so the
+    two views read as siblings): local hour, 10x10 icon, temperature, rain
+    chance. An earlier version drew a temperature graph beside two columns;
+    it was hard to read at 62px and was dropped for plain numbers.
 
-    Right 64px: two 32px columns for +6h and +12h, laid out like a
-    `ForecastView` column: hour, icon, temperature, rain chance.
-
-    Open-Meteo's hourly series starts at the *current* hour (index 0), so
-    index 6 is +6h and index 12 is +12h; `weather.HOURLY_COUNT` is 13 for
-    that reason.
-
-    Autoscaled to the data's min/max but never tighter than `MIN_RANGE_F`
-    degrees (same idea as `MIN_RANGE_FRACTION` in demos/btc_sparkline.py): a
-    flat 52-53F day would otherwise be stretched into a dramatic swing. A
-    fixed degree floor rather than a fraction because a fraction of a
-    Fahrenheit value near 0 is meaningless.
+    Open-Meteo's hourly series starts at the *current* hour (index 0), so an
+    index is the hours ahead; `weather.HOURLY_COUNT` is 13 so index 12
+    exists. Stale data draws "--" and no icons, never a frozen forecast.
     """
 
     name = "hourly"
 
-    MIN_RANGE_F = 8.0
-    GRAPH_W = 62          # graph occupies x [0, GRAPH_W)
-    DIVIDER_X = 63
-    STRIP_X = 64
-    COL_W = 32
-    STRIP_HOURS = (6, 12)  # indices into the series == hours ahead
-    X_FIRST, X_LAST = 3, 58
-    Y_TOP, Y_BOTTOM = 8, 22  # temperature plot rows, inclusive
+    COL_W = WIDTH // 4
+    HOURS_AHEAD = (3, 6, 9, 12)  # indices into the series == hours ahead
 
     def __init__(self, small: Font | None = None, font: Font | None = None):
         self.small = small or load_font("tomthumb")
         self.font = font or load_font("spleen")
 
-    def _graph(self, canvas: np.ndarray, hourly: tuple) -> None:
-        s = self.small
-        temps = [h[1] for h in hourly]
-        lo, hi = min(temps), max(temps)
-        span = hi - lo
-        if span < self.MIN_RANGE_F:
-            mid = (hi + lo) / 2  # centre the flat stretch, don't pin it low
-            lo, hi = mid - self.MIN_RANGE_F / 2, mid + self.MIN_RANGE_F / 2
-            span = self.MIN_RANGE_F
-        n = len(hourly)
-        height = self.Y_BOTTOM - self.Y_TOP
-        xs = [self.X_FIRST + round(i * (self.X_LAST - self.X_FIRST) / max(n - 1, 1))
-              for i in range(n)]
-        ys = [self.Y_TOP + round((hi - t) / span * height) for t in temps]
-        _polyline(canvas, list(zip(xs, ys)))
-        # 3px vertical tick at each hour so the sample points are visible
-        # on the line; the first is replaced by a filled dot below.
-        for x, y in zip(xs[1:], ys[1:]):
-            canvas[y - 1 : y + 2, x] = True
-        canvas[ys[0] - 1 : ys[0] + 2, xs[0] - 1 : xs[0] + 2] = True
-        # Axis ticks under the 0h / 6h / 12h samples tie the graph to the strip.
-        for idx in (0, *self.STRIP_HOURS):
-            if idx < n:
-                canvas[self.Y_BOTTOM + 2 : self.Y_BOTTOM + 4, xs[idx]] = True
-
-        s.draw(canvas, f"H{max(temps):.0f} L{min(temps):.0f}", 0, 0)
-        s.draw(canvas, "now", 0, 27)
-        s.draw(canvas, "+12h", self.GRAPH_W - s.measure("+12h"), 27)
-
-    def _strip(self, canvas: np.ndarray, hourly: tuple | None) -> None:
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
         f, s = self.font, self.small
-        for k, idx in enumerate(self.STRIP_HOURS):
-            cx = self.STRIP_X + k * self.COL_W + self.COL_W // 2
+        hourly = _fresh_value(snap, "wx.hourly", now)
+        for k, idx in enumerate(self.HOURS_AHEAD):
+            cx = k * self.COL_W + self.COL_W // 2
 
             def centered(font: Font, text: str, y: int) -> None:
                 font.draw(canvas, text, cx - font.measure(text) // 2, y)
@@ -699,15 +645,6 @@ class HourlyView(View):
                 canvas[7:17, cx - 5 : cx + 5] |= ICONS[icon]
             centered(f, f"{temp:.0f}", 18)
             centered(s, MISSING if pop is None else f"{pop:.0f}%", 27)
-
-    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
-        hourly = _fresh_value(snap, "wx.hourly", now)
-        canvas[:, self.DIVIDER_X] = True
-        if hourly:
-            self._graph(canvas, hourly)
-        else:
-            self.font.draw(canvas, MISSING, (self.GRAPH_W - self.font.measure(MISSING)) // 2, 14)
-        self._strip(canvas, hourly or None)
 
 
 class ForecastView(View):

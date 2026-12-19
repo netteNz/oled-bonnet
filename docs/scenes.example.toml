@@ -26,3 +26,12 @@ views    = ["clock", "sky"]
 dwell    = 30.0
 alerts   = true
 contrast = 16
+
+# Weather rotation: clock, moon, then current conditions, the next-12h graph
+# and the 3-day forecast. All four weather views share one Open-Meteo poller.
+[scene.weather]
+views = ["clock", "sky", "now", "hourly", "forecast"]
+dwell = 8.0
+
+[scene.weather.dwell_by_view]
+hourly = 12.0

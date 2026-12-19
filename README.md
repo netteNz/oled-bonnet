@@ -240,7 +240,9 @@ either an Ed25519 or an EC secret.
   startup, clean `SIGTERM` shutdown. Phase H2 (content): drives a `Store`, a
   `ProducerThread` and a `Scheduler` over several views (`run_loop()`, pulled
   out of `main()` so it's drivable against a fake driver with no hardware).
-  `--views sys,clock` (the default) picks the rotation order, `--dwell` how
+  `--views sys,clock` (the default) picks the rotation order (`sys`, `clock`,
+  `portfolio`, `sky`, and the Open-Meteo weather views `now`, `hourly`,
+  `forecast`; `oled_hud/hud/weather.py` holds their one shared poller), `--dwell` how
   long each view holds, `--scene NAME` loads a named preset (views, per-view
   dwell, alerts, contrast) from `--scenes-file`
   (default `~/.config/oled-hud/scenes.toml`; see `docs/scenes.example.toml`

@@ -46,7 +46,7 @@ rotating every 8s into a big-type clock, and switching to a CPU-hot / disk-full
 | flag | default | what |
 |---|---|---|
 | `--font {spleen,tomthumb,fixed4x6}` | `spleen` | bitmap font; sets the line/column budget |
-| `--views LIST` | `sys,clock` (when no scene applies) | comma-separated rotation order, from `sys`, `clock`, `portfolio`, `sky`; excludes `--scene` |
+| `--views LIST` | `sys,clock` (when no scene applies) | comma-separated rotation order, from `sys`, `clock`, `portfolio`, `sky`, `now`, `hourly`, `forecast`; excludes `--scene` |
 | `--scene NAME` | none | named preset from the scenes file; excludes `--views` |
 | `--scenes-file PATH` | `~/.config/oled-hud/scenes.toml` | where scenes are defined; a missing file just means no scenes |
 | `--dwell SECONDS` | `8.0` | how long each view holds before rotating (ad-hoc rotation; a scene sets its own) |
@@ -83,6 +83,24 @@ below). Polls `get_portfolio_breakdown()` once a minute; the SDK and
 credentials are only touched when `portfolio` is in `--views`. The coin list
 is `PortfolioView.WATCHLIST` in `oled_hud/hud/views.py`, keyed by Coinbase's
 asset name (`JUPITER`, not `JUP`). Stale for 4 minutes → `$--`.
+
+**Weather views** (`now`, `hourly`, `forecast`) share the `sky` view's
+Open-Meteo poll: one request every 10 minutes carries current conditions, the
+next 12 hours and the next 3 days, and a scene rotating all of them starts one
+poller. All need `SKY_LAT` / `SKY_LON`. Stale data shows `--`, never a frozen
+number.
+
+- `now` -- temperature in big type, `feels NN`, the condition word and icon,
+  humidity, and wind speed with a compass point and an arrow showing where the
+  wind blows toward.
+- `hourly` -- the next 12 hours as a temperature polyline (autoscaled, never
+  tighter than 8 degrees F so a flat day stays flat) with a 1px bar per hour
+  for chance of rain, plus H/L at the right.
+- `forecast` -- three day columns (`TODAY`, then weekdays) with an icon,
+  hi/lo and chance of rain.
+
+A ready-made rotation is `[scene.weather]` in `docs/scenes.example.toml`:
+clock, sky, now, hourly, forecast.
 
 **`sky` view** — the moon drawn at its current phase, the outdoor temperature
 in big type (°F), the phase name, illuminated %, and today's sunrise/sunset:

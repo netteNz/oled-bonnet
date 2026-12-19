@@ -423,8 +423,11 @@ test layout are in `docs/wiring/` (`pinout.svg`, `breadboard.svg`).
 
 - [ ] **Remote producers** (Prometheus / Pi-hole / Alertmanager) — they drop
       into the same `Producer` protocol, but the original handoff's security
-      posture calls for a config file **outside** the repo, which doesn't
-      exist yet.
+      posture calls for a config file **outside** the repo. That location now
+      exists for scenes (`~/.config/oled-hud/scenes.toml`, see
+      `oled_hud/hud/scenes.py`); remote-producer settings can live beside it.
+      Not yet verified on rasp3: `--scene night` (dim contrast, only its
+      views' producers start) and a bad config exiting before the reset.
 - [ ] **Bluetooth audio capture on rasp3** — `hci0` is up and PipeWire's
       `libspa-0.2-bluetooth` is installed, but **nothing has been paired**: an
       8s scan found no headset (the candidate device probably wasn't actually

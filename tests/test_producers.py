@@ -13,6 +13,7 @@ from oled_hud.hud.producers import (
     Memory,
     ProducerThread,
     Uptime,
+    dedupe_factories,
     default_producers,
     format_uptime,
     parse_cpu_times,
@@ -280,3 +281,25 @@ def test_every_default_producer_keeps_four_intervals_of_readings():
     # to miss four polls running before its fields go to "--".
     for producer in default_producers():
         assert producer.ttl == TTL_INTERVALS * producer.interval
+
+
+def test_dedupe_factories_keeps_first_seen_order_and_collapses_shared_ones():
+    def weather():
+        return "w"
+
+    def coins():
+        return "c"
+
+    # sky/now/hourly/forecast all map to the one `weather` function object.
+    out = dedupe_factories([weather, coins, weather, weather, weather])
+    assert out == [weather, coins]
+
+
+def test_dedupe_factories_is_by_identity_not_equality():
+    # Two lambdas building the same thing are two deliberate factories.
+    a, b = (lambda: 1), (lambda: 1)
+    assert dedupe_factories([a, b, a]) == [a, b]
+
+
+def test_dedupe_factories_of_nothing_is_empty():
+    assert dedupe_factories([]) == []

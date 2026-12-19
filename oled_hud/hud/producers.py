@@ -245,6 +245,25 @@ class Host(Producer):
         return out
 
 
+def dedupe_factories(factories: Iterable[Callable[[], Producer]]) -> list[Callable[[], Producer]]:
+    """Drop repeated factory objects, keeping first-seen order.
+
+    Several views can share one producer (the sky/now/hourly/forecast views
+    all read the one Open-Meteo poll). Mapping each of them to the *same*
+    factory object and deduping by identity means a scene with all four
+    starts one poller, not four hitting the network at once. Identity, not
+    equality: two distinct factories that happen to build the same class are
+    a deliberate choice by whoever wrote them.
+    """
+    seen: set[int] = set()
+    out = []
+    for factory in factories:
+        if id(factory) not in seen:
+            seen.add(id(factory))
+            out.append(factory)
+    return out
+
+
 def default_producers() -> list[Producer]:
     return [CpuTemp(), CpuUsage(), Memory(), Uptime(), LoadAvg(), Disk(), Host()]
 

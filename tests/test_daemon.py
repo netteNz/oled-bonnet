@@ -7,7 +7,7 @@ import pytest
 from oled_hud.clock import FrameClock
 from oled_hud.hud import daemon
 from oled_hud.hud.compositor import PAGES, WIDTH, Compositor
-from oled_hud.hud.daemon import acquire_singleton_lock, build_views, run_loop
+from oled_hud.hud.daemon import acquire_singleton_lock, build_producers, build_views, run_loop
 from oled_hud.hud.font import load
 from oled_hud.hud.scheduler import Scheduler
 from oled_hud.hud.store import Store
@@ -163,3 +163,11 @@ def test_the_view_list_argument_selects_and_orders_the_rotation():
     assert [type(v) for v in views] == [ClockView, SysView]
     with pytest.raises(ValueError):
         build_views(["not-a-real-view"], font)
+
+
+def test_weather_scene_starts_exactly_one_weather_producer():
+    # Runs on the Pi only (daemon imports board/fcntl); the dedupe helper
+    # itself is covered in test_producers.py.
+    from oled_hud.hud.weather import OpenMeteoWeather
+    producers = build_producers(["clock", "sky", "now", "hourly", "forecast"])
+    assert sum(isinstance(p, OpenMeteoWeather) for p in producers) == 1

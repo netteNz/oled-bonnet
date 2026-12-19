@@ -38,6 +38,7 @@ import board
 import busio
 import digitalio
 
+from oled_hud import effects
 from oled_hud.clock import FrameClock
 from oled_hud.driver import PartialSSD1305
 from oled_hud.hud import HEIGHT, WIDTH
@@ -46,6 +47,7 @@ from oled_hud.hud.compositor import Compositor
 from oled_hud.hud.font import Font, load as load_font, names as font_names
 from oled_hud.hud.portfolio import CoinbasePortfolio
 from oled_hud.hud.producers import Producer, ProducerThread, default_producers
+from oled_hud.hud.scenes import SceneError, add_scene_args, load_scenes, resolve
 from oled_hud.hud.scheduler import Scheduler
 from oled_hud.hud.sky import OpenMeteoWeather, load_location
 from oled_hud.hud.store import Store
@@ -125,16 +127,15 @@ def parse_args(argv=None):
                         help="run time; 0 runs until signalled")
     parser.add_argument("--stats", action="store_true",
                         help="print push/render counts on exit")
-    parser.add_argument("--views", default="sys,clock",
-                        help=f"comma-separated rotation order, from {sorted(VIEW_FACTORIES)}")
-    parser.add_argument("--dwell", type=float, default=8.0,
-                        help="seconds each view holds before rotating")
+    # --scene/--views (mutually exclusive), --scenes-file, --dwell and
+    # --no-alerts. Registered by scenes.py so the tests parse with the very
+    # same parser; --views defaults to None there and resolve() applies the
+    # "sys,clock" fallback.
+    add_scene_args(parser, known_views=VIEW_FACTORIES.keys())
     parser.add_argument("--transition", choices=["slide", "none"], default="slide",
                         help="how the panel switches between views")
     parser.add_argument("--transition-s", type=float, default=0.3,
                         help="slide duration in seconds")
-    parser.add_argument("--no-alerts", action="store_true",
-                        help="disable threshold-alert preemption of the rotation")
     return parser.parse_args(argv)
 
 
@@ -169,6 +170,16 @@ def run_loop(comp: Compositor, store: Store, sched: Scheduler, clock: FrameClock
 def main(argv=None):
     args = parse_args(argv)
 
+    # Scenes are loaded and resolved before the lock and the reset, so a bad
+    # config exits without touching the I2C bus or blanking a panel that is
+    # still showing a previous (healthy) instance's last frame.
+    try:
+        scenes, default = load_scenes(args.scenes_file, VIEW_FACTORIES.keys())
+        scene = resolve(args, scenes, default)
+    except SceneError as exc:
+        sys.exit(f"scenes: {exc}")
+    print(f"scene: {scene.name}")
+
     lock = acquire_singleton_lock(args.lock_path)  # before any hardware I/O
     display = reset_display()
 
@@ -186,10 +197,16 @@ def main(argv=None):
     clock = FrameClock(args.fps)
     renders = pushes = frames_pushing = 0
     try:
+        # After reset_display(): the reset replays init_display(), which puts
+        # the controller's power-on contrast back, so setting it any earlier
+        # would be undone. One command write; nothing in the frame loop
+        # touches contrast afterwards.
+        if scene.contrast is not None:
+            effects.contrast(display, scene.contrast)
         comp = Compositor(display)
         comp.force_full()
         store = Store()
-        view_names = [n for n in args.views.split(",") if n]
+        view_names = list(scene.views)
         font = load_font(args.font)
         views = build_views(view_names, font)
         producer_list = build_producers(view_names)
@@ -200,9 +217,11 @@ def main(argv=None):
                 print(f"warm-up failed for {producer.name}: {exc}")
         producers = ProducerThread(store, producer_list).start()
         transition_s = 0.0 if args.transition == "none" else args.transition_s
-        alerts = None if args.no_alerts else Alerts()
-        alert_view = None if args.no_alerts else AlertView(font)
-        sched = Scheduler(views, dwell=args.dwell, alerts=alerts,
+        # resolve() already folded --no-alerts into scene.alerts.
+        alerts = Alerts() if scene.alerts else None
+        alert_view = AlertView(font) if scene.alerts else None
+        # Per-view dwell: view.name is the key scenes use in dwell_by_view.
+        sched = Scheduler(views, dwell=lambda v: scene.dwell_for(v.name), alerts=alerts,
                           alert_view=alert_view, transition=transition_s)
 
         # Setup -- producer warm-up especially, ~1s for the Coinbase SDK --

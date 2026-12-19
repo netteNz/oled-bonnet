@@ -240,8 +240,11 @@ either an Ed25519 or an EC secret.
   startup, clean `SIGTERM` shutdown. Phase H2 (content): drives a `Store`, a
   `ProducerThread` and a `Scheduler` over several views (`run_loop()`, pulled
   out of `main()` so it's drivable against a fake driver with no hardware).
-  `--views sys,clock` picks the rotation order, `--dwell` how long each view
-  holds, `--transition {slide,none}`/`--transition-s` the switch between
+  `--views sys,clock` (the default) picks the rotation order, `--dwell` how
+  long each view holds, `--scene NAME` loads a named preset (views, per-view
+  dwell, alerts, contrast) from `--scenes-file`
+  (default `~/.config/oled-hud/scenes.toml`; see `docs/scenes.example.toml`
+  and `oled_hud/hud/scenes.py`) and excludes `--views`, `--transition {slide,none}`/`--transition-s` the switch between
   them, `--no-alerts` disables threshold preemption. `--font` picks the
   bitmap font and with it the line/column budget, `--fps` the frame loop
   rate, `--lock-path` where the singleton `flock` lives, and `--stats` prints

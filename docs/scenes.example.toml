@@ -1,0 +1,28 @@
+# Example scenes file. Copy to ~/.config/oled-hud/scenes.toml (or point at one
+# with --scenes-file). Kept outside the repo on purpose; it holds no secrets.
+#
+# Pick a scene at startup:  python -m oled_hud.hud.daemon --scene night
+# Changing scene = restart the daemon. --scene cannot be combined with --views.
+# --no-alerts still turns alerts off on top of any scene.
+
+# Used when neither --scene nor --views is given. Optional; must name a scene
+# below. Without it (or without this file) the daemon runs `--views sys,clock`.
+default = "day"
+
+[scene.day]
+views    = ["sys", "clock", "portfolio", "sky"]   # rotation order
+dwell    = 8.0        # seconds per view (scene default; optional, default 8.0)
+alerts   = true       # threshold-alert preemption (optional, default true)
+contrast = 255        # 0..255 (optional; omitted = leave the panel as reset)
+
+# Optional per-view overrides; keys must be in `views`.
+[scene.day.dwell_by_view]
+clock = 20.0
+
+# Only the views listed here start their producers, so this scene never
+# polls Coinbase.
+[scene.night]
+views    = ["clock", "sky"]
+dwell    = 30.0
+alerts   = true
+contrast = 16

@@ -46,11 +46,13 @@ rotating every 8s into a big-type clock, and switching to a CPU-hot / disk-full
 | flag | default | what |
 |---|---|---|
 | `--font {spleen,tomthumb,fixed4x6}` | `spleen` | bitmap font; sets the line/column budget |
-| `--views sys,clock` | `sys,clock` | comma-separated rotation order, from `sys`, `clock`, `portfolio`, `sky` |
-| `--dwell SECONDS` | `8.0` | how long each view holds before rotating |
+| `--views LIST` | `sys,clock` (when no scene applies) | comma-separated rotation order, from `sys`, `clock`, `portfolio`, `sky`; excludes `--scene` |
+| `--scene NAME` | none | named preset from the scenes file; excludes `--views` |
+| `--scenes-file PATH` | `~/.config/oled-hud/scenes.toml` | where scenes are defined; a missing file just means no scenes |
+| `--dwell SECONDS` | `8.0` | how long each view holds before rotating (ad-hoc rotation; a scene sets its own) |
 | `--transition {slide,none}` | `slide` | how the panel switches between views |
 | `--transition-s SECONDS` | `0.3` | slide duration |
-| `--no-alerts` | off | disable threshold-alert preemption entirely |
+| `--no-alerts` | off | disable threshold-alert preemption entirely (also on top of a scene) |
 | `--fps HZ` | `60.0` | frame loop rate |
 | `--lock-path PATH` | `~/.oled-hud.lock` | singleton flock — a second instance exits immediately rather than fighting the first for the I2C bus |
 | `--seconds N` | `0` (until signalled) | run time |
@@ -65,6 +67,14 @@ Examples:
 .env/bin/python3 -m oled_hud.hud.daemon --views sys,clock,portfolio    # add your Coinbase portfolio
 .env/bin/python3 -m oled_hud.hud.daemon --views sys,clock,portfolio,sky  # ...and the sky
 ```
+
+**Scenes** � a named preset of views, dwell (with optional per-view
+overrides), alerts on/off and panel contrast, defined in a TOML file outside
+the repo and chosen at startup (`--scene night`); changing scene means a
+restart. Only the chosen scene's views start their producers, so a scene
+without `portfolio` never touches Coinbase. Precedence: `--scene`, then
+explicit `--views`, then the file's `default`, then `sys,clock` at 8s. A bad
+file exits before the panel is touched. See `docs/scenes.example.toml`.
 
 **`portfolio` view** — your Coinbase portfolio total (cash included) in big
 type with superscript cents and an allocation bar, beside SOL / BTC / XRP /

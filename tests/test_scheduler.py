@@ -99,6 +99,46 @@ def test_a_view_holds_for_its_dwell():
     assert (fb == 0x22).all()  # switched, hard cut (transition=0)
 
 
+def test_a_callable_dwell_holds_each_view_for_its_own_duration():
+    clock = FakeClock()
+    store = CountingStore(now=clock)
+    short, long_ = FakeView(0x11, name="short"), FakeView(0x22, name="long")
+    holds = {"short": 2.0, "long": 10.0}
+    sched = Scheduler([short, long_], dwell=lambda v: holds[v.name],
+                      transition=0, now=clock)
+    fb = new_fb()
+    sched.frame(fb, store, clock.t)
+    clock.t = 1.9
+    sched.frame(fb, store, clock.t)
+    assert (fb == 0x11).all()  # short still holding
+    clock.t = 2.0
+    sched.frame(fb, store, clock.t)
+    assert (fb == 0x22).all()  # long lands at t=2, so holds until 12
+    clock.t = 11.9
+    sched.frame(fb, store, clock.t)
+    assert (fb == 0x22).all()
+    clock.t = 12.0
+    sched.frame(fb, store, clock.t)
+    assert (fb == 0x11).all()
+
+
+def test_a_callable_dwell_re_arms_for_a_lone_view():
+    # The "nothing to rotate to" branch must use the callable too.
+    clock = FakeClock()
+    store = CountingStore(now=clock)
+    sched = Scheduler([FakeView(0x11)], dwell=lambda v: 3.0, transition=0, now=clock)
+    fb = new_fb()
+    sched.frame(fb, store, clock.t)
+    clock.t = 3.0
+    sched.frame(fb, store, clock.t)
+    assert sched._dwell_until == 6.0
+
+
+def test_a_float_dwell_is_unchanged():
+    sched = Scheduler([FakeView(1)], dwell=5.0)
+    assert sched._dwell_for(sched.views[0]) == 5.0
+
+
 def test_views_rotate_in_order_and_wrap():
     clock = FakeClock()
     store = CountingStore(now=clock)

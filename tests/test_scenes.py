@@ -56,6 +56,8 @@ def test_defaults_when_keys_are_omitted():
     (one(dwell=0), "dwell"),
     (one(dwell=-1), "dwell"),
     (one(dwell=True), "dwell"),
+    (one(dwell=float("nan")), "finite"),
+    (one(dwell=float("inf")), "finite"),
     (one(dwell_by_view={"clock": 5.0}), "not in its views"),
     (one(dwell_by_view={"sys": 0}), "dwell_by_view.sys"),
     (one(contrast=256), "contrast"),
@@ -66,6 +68,7 @@ def test_defaults_when_keys_are_omitted():
     (one(dwel=3), "unknown key"),
     ({"scenes": {}}, "unknown top-level"),
     ({"default": "ghost", **one()}, "names no scene"),
+    ({"default": [1], **one()}, "names no scene"),
 ])
 def test_validation_errors(data, needle):
     with pytest.raises(SceneError, match=needle):

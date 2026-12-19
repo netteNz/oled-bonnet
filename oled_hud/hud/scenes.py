@@ -21,6 +21,7 @@ otherwise quietly fall back to the default and look like a working config.
 
 import argparse
 import dataclasses
+import math
 import tomllib
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
@@ -63,8 +64,10 @@ def _is_number(x: Any) -> bool:
 
 
 def _positive(scene: str, key: str, value: Any) -> float:
-    if not _is_number(value) or value <= 0:
-        raise SceneError(f"scene {scene!r}: {key} must be a number > 0, got {value!r}")
+    # isfinite too: TOML allows nan/inf, and `nan <= 0` is False, so a nan
+    # dwell would pass a plain > 0 check and then never let the view rotate.
+    if not _is_number(value) or not math.isfinite(value) or value <= 0:
+        raise SceneError(f"scene {scene!r}: {key} must be a finite number > 0, got {value!r}")
     return float(value)
 
 
@@ -123,7 +126,9 @@ def parse_scenes(data: dict, known_views: Collection[str]) -> tuple[dict[str, Sc
     scenes = {name: _parse_scene(name, raw, known_views) for name, raw in table.items()}
 
     default = data.get("default")
-    if default is not None and default not in scenes:
+    # isinstance first: `[1] in scenes` raises TypeError (unhashable), which
+    # would escape as a traceback instead of a SceneError.
+    if default is not None and (not isinstance(default, str) or default not in scenes):
         raise SceneError(f"default = {default!r} names no scene, have {sorted(scenes)}")
     return scenes, default
 

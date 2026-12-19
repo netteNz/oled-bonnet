@@ -304,6 +304,7 @@ def test_the_render_path_never_imports_pil():
         "import oled_hud.hud.font, oled_hud.hud.store,"
         " oled_hud.hud.producers, oled_hud.hud.views, oled_hud.hud.compositor,"
         " oled_hud.hud.scheduler, oled_hud.hud.alerts, oled_hud.hud.transition,"
+        " oled_hud.hud.weather, oled_hud.hud.sky,"
         " oled_hud.pack, oled_hud.clock;"
         "print([m for m in sys.modules if m.split('.')[0] in ('PIL',)])"
     )

@@ -93,9 +93,11 @@ def test_every_phase_word_fits_the_column_beside_the_temperature():
 
 # -- Weather / location ------------------------------------------------------
 
-def test_parse_current_reads_the_temperature():
-    data = {"current": {"time": "2026-10-05T13:00", "temperature_2m": 54.3}}
-    assert parse_current(data) == {"wx.temp": 54.3}
+def test_weather_symbols_still_import_from_sky():
+    # weather.py is the home now; sky.py re-exports so old imports keep working.
+    from oled_hud.hud import weather
+    assert OpenMeteoWeather is weather.OpenMeteoWeather
+    assert parse_current is weather.parse_current
 
 
 def test_weather_url_carries_location_and_unit():

@@ -1,0 +1,29 @@
+{
+  "latitude": 40.7128,
+  "longitude": -74.006,
+  "timezone": "America/New_York",
+  "current": {
+    "time": "2026-10-05T13:00",
+    "interval": 900,
+    "temperature_2m": 54.3,
+    "apparent_temperature": 51.2,
+    "relative_humidity_2m": 62,
+    "wind_speed_10m": 11.4,
+    "wind_direction_10m": 250,
+    "weather_code": 3
+  },
+  "hourly": {
+    "time": ["2026-10-05T13:00","2026-10-05T14:00","2026-10-05T15:00","2026-10-05T16:00",
+             "2026-10-05T17:00","2026-10-05T18:00","2026-10-05T19:00","2026-10-05T20:00",
+             "2026-10-05T21:00","2026-10-05T22:00","2026-10-05T23:00","2026-10-06T00:00"],
+    "temperature_2m": [54.3, 55.6, 56.1, 55.2, 53.0, 50.8, 49.1, 48.0, 47.3, 46.9, 46.2, 45.8],
+    "precipitation_probability": [5, 5, 10, 20, 35, 55, 70, null, 40, 25, 10, 5]
+  },
+  "daily": {
+    "time": ["2026-10-05", "2026-10-06", "2026-10-07"],
+    "weather_code": [3, 61, 0],
+    "temperature_2m_max": [56.4, 52.1, 58.9],
+    "temperature_2m_min": [45.8, 44.0, 41.3],
+    "precipitation_probability_max": [70, 85, null]
+  }
+}

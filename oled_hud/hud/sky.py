@@ -3,8 +3,8 @@
 Sunrise/sunset and the moon's phase are pure functions of the date and the
 location, so they're computed here on the Pi rather than fetched: nothing to
 go stale, no API key, nothing that fails when the network does. Only the
-temperature needs the outside world, and it comes through `OpenMeteoWeather`
--- an ordinary `Producer`, so a failed poll ages `wx.temp` out to "--" via
+temperature needs the outside world, and it comes through `weather.OpenMeteoWeather`
+(re-exported here) -- an ordinary `Producer`, so a failed poll ages `wx.temp` out to "--" via
 the TTL like every other reading.
 
 Accuracy is HUD-grade, not almanac-grade, and that's deliberate:
@@ -26,20 +26,15 @@ The response parser is a pure function over the decoded JSON (design rule
 4), so the tests need neither the network nor a mocked HTTP layer.
 """
 
-import json
 import math
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
 from oled_hud.hud.portfolio import SECRETS_PATH, load_secrets
-from oled_hud.hud.producers import Producer
+from oled_hud.hud.weather import OpenMeteoWeather, parse_current  # noqa: F401  (re-export)
 
 JD_UNIX_EPOCH = 2440587.5  # Julian day of 1970-01-01 00:00 UTC
 J2000 = 2451545.0
-
-OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
 
 @dataclass(frozen=True)
@@ -156,33 +151,3 @@ def moon_phase(unix: float) -> MoonPhase:
                   + 0.110 * math.sin(d)) % 360.0
     lit = (1.0 - math.cos(math.radians(elongation))) / 2.0
     return MoonPhase(cycle=elongation / 360.0, lit=lit)
-
-
-# -- Weather -----------------------------------------------------------------
-
-def parse_current(data: dict) -> dict[str, object]:
-    """Open-Meteo `current=temperature_2m` response -> Store values."""
-    return {"wx.temp": float(data["current"]["temperature_2m"])}
-
-
-class OpenMeteoWeather(Producer):
-    """Current outdoor temperature. Polled every 10 minutes: Open-Meteo's
-    own model updates are slower than that, and a 40-minute TTL (the usual
-    four intervals) rides out a flaky connection without showing a number
-    from hours ago."""
-
-    name = "weather"
-    interval = 600.0
-
-    def __init__(self, loc: Location, unit: str = "fahrenheit", *, timeout: float = 10.0):
-        self.url = OPEN_METEO_URL + "?" + urllib.parse.urlencode({
-            "latitude": f"{loc.lat:.4f}",
-            "longitude": f"{loc.lon:.4f}",
-            "current": "temperature_2m",
-            "temperature_unit": unit,
-        })
-        self.timeout = timeout
-
-    def poll(self) -> dict[str, object]:
-        with urllib.request.urlopen(self.url, timeout=self.timeout) as resp:
-            return parse_current(json.load(resp))

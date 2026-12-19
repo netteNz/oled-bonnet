@@ -510,3 +510,104 @@ def test_show_none_blanks_a_previously_shown_alert():
     canvas = np.zeros((HEIGHT, WIDTH), dtype=bool)
     view.render(canvas, snap(**{"cpu.temp": 90.0}), NOW)
     assert not canvas.any()
+
+
+# -- Weather views ----------------------------------------------------------
+
+def _weather_snap(ttl: float = 600.0, at: float = NOW):
+    import json
+    from pathlib import Path
+
+    from oled_hud.hud.weather import parse_all
+    data = json.loads((Path(__file__).parent / "fixtures" / "open_meteo.json").read_text())
+    return {k: Reading(k, v, at, ttl) for k, v in parse_all(data).items()}
+
+
+def _canvas(view, snapshot, now=NOW):
+    canvas = np.zeros((HEIGHT, WIDTH), dtype=bool)
+    view.render(canvas, snapshot, now)
+    return canvas
+
+
+def _weather_views():
+    from oled_hud.hud.views import ForecastView, HourlyView, WeatherNowView
+    return [WeatherNowView(load("spleen")), HourlyView(), ForecastView(load("spleen"))]
+
+
+def test_weather_views_render_from_fixture_data():
+    for view in _weather_views():
+        assert _canvas(view, _weather_snap()).any(), view.name
+
+
+def test_weather_views_are_named_for_the_scene_config():
+    assert [v.name for v in _weather_views()] == ["now", "hourly", "forecast"]
+
+
+def test_stale_weather_draws_no_data_graphics():
+    stale = _weather_snap(ttl=1.0, at=0.0)  # aged out by NOW
+    now_c, hourly_c, fc_c = (_canvas(v, stale) for v in _weather_views())
+    # Hourly: nothing but the "--" marker, so no polyline or bars reach the plot area.
+    assert not hourly_c[:, : HourlyViewPlotW()].any()
+    # Forecast: no icon area (rows 7..16) in any column.
+    assert not fc_c[7:17].any()
+    # Now: the condition icon corner and the wind arrow area stay empty.
+    assert not now_c[0:10, WIDTH - 11 : WIDTH - 1].any()
+    assert not now_c[23:30, 90:97].any()
+    # And the stale numbers are the "--" placeholder, not frozen values.
+    fresh_c = _canvas(_weather_views()[0], _weather_snap())
+    assert not np.array_equal(now_c, fresh_c)
+
+
+def HourlyViewPlotW() -> int:
+    from oled_hud.hud.views import HourlyView
+    return HourlyView.PLOT_W
+
+
+def test_now_view_shows_dashes_for_each_missing_value():
+    from oled_hud.hud.views import WeatherNowView
+    partial = {k: v for k, v in _weather_snap().items() if k != "wx.rh"}
+    view = WeatherNowView(load("spleen"))
+    full, missing = _canvas(view, _weather_snap()), _canvas(view, partial)
+    assert not np.array_equal(full, missing)
+    assert missing[12:20, 58:].any()  # "RH --" is still drawn
+
+
+def test_hourly_flat_day_is_not_stretched():
+    from oled_hud.hud.views import HourlyView
+    flat = {"wx.hourly": Reading("wx.hourly", tuple((52.0 + 0.1 * i % 2, None) for i in range(12)), NOW, 600.0)}
+    canvas = _canvas(HourlyView(), flat)
+    rows = np.flatnonzero(canvas[:, : HourlyView.PLOT_W].any(axis=1))
+    # Under the minimum range the line hugs the middle instead of spanning the plot.
+    assert rows.max() - rows.min() <= 3
+
+
+def test_hourly_bars_scale_with_pop():
+    from oled_hud.hud.views import HourlyView
+    hourly = tuple((50.0 + i, p) for i, p in enumerate([0, 100] + [None] * 10))
+    canvas = _canvas(HourlyView(), {"wx.hourly": Reading("wx.hourly", hourly, NOW, 600.0)})
+    x1 = round(1 * (HourlyView.PLOT_W - 1) / 11)
+    assert canvas[HEIGHT - HourlyView.BAR_H :, x1].all()
+    assert not canvas[HEIGHT - 1, 0]  # pop 0 -> no bar
+
+
+def test_forecast_weekday_labels_come_from_the_dates():
+    from oled_hud.hud.views import ForecastView
+    # 2026-10-05 is a Monday.
+    assert ForecastView.day_label("2026-10-05", 0) == "TODAY"
+    assert ForecastView.day_label("2026-10-06", 1) == "TUE"
+    assert ForecastView.day_label("2026-10-07", 2) == "WED"
+    assert ForecastView.day_label("2026-10-11", 1) == "SUN"
+
+
+def test_forecast_pop_none_renders_dashes_not_a_crash():
+    # Fixture's third day has a null pop; it must still render a column.
+    from oled_hud.hud.views import ForecastView
+    canvas = _canvas(ForecastView(load("spleen")), _weather_snap())
+    assert canvas[:, 84:].any()
+
+
+def test_weather_views_pack_into_a_framebuffer():
+    for view in _weather_views():
+        fb = np.zeros((HEIGHT // 8, WIDTH), dtype=np.uint8)
+        view.render_into(fb, _weather_snap(), NOW)
+        assert fb.any()

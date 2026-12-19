@@ -21,6 +21,7 @@ through the layout is how a HUD ends up displaying one field's last-known
 number forever.
 """
 
+import datetime
 import math
 import time
 from collections.abc import Callable
@@ -32,6 +33,7 @@ from oled_hud.hud.font import Font, load as load_font, upscale
 from oled_hud.hud.producers import format_uptime
 from oled_hud.hud.sky import Location, MoonPhase, moon_phase, sun_times
 from oled_hud.hud.store import Snapshot
+from oled_hud.hud.weather import DAILY_COUNT, HOURLY_COUNT, compass, describe, ICONS, wind_arrow
 from oled_hud.pack import pack_bits
 
 MISSING = "--"
@@ -407,6 +409,23 @@ def moon_disc(phase: MoonPhase, size: int, *, south: bool = False) -> np.ndarray
     return disc[:, ::-1] if south else disc
 
 
+def draw_temp(canvas: np.ndarray, font: Font, temp: str, x0: int) -> int:
+    """Temperature in 2x type with a drawn degree ring -- the vendored fonts
+    are ASCII-only, so there's no glyph for one. Returns the x just past the
+    "F" so a caller can lay things out to its right."""
+    big = upscale(font.render(temp), 2)
+    h, w = big.shape
+    canvas[0:h, x0 : x0 + w] |= big
+    x = x0 + w + 1
+    if temp == MISSING:
+        return x
+    canvas[1, x + 1 : x + 3] = canvas[4, x + 1 : x + 3] = True
+    canvas[2:4, x] = canvas[2:4, x + 3] = True
+    unit = upscale(font.render("F"), 2)
+    canvas[0 : unit.shape[0], x + 5 : x + 5 + unit.shape[1]] |= unit
+    return x + 5 + unit.shape[1]
+
+
 class SkyView(View):
     """The moon at tonight's phase, outdoor temperature, sunrise and sunset.
 
@@ -450,20 +469,6 @@ class SkyView(View):
             self._sun_date, self._sun = date, sun_times(*date, self.loc)
         return self._sun
 
-    def _draw_temp(self, canvas: np.ndarray, temp: str) -> None:
-        """Temperature in 2x type with a drawn degree ring -- the vendored
-        fonts are ASCII-only, so there's no glyph for one."""
-        f = self.font
-        big = upscale(f.render(temp), 2)
-        h, w = big.shape
-        canvas[0:h, self.x0 : self.x0 + w] |= big
-        x = self.x0 + w + 1
-        if temp != MISSING:
-            canvas[1, x + 1 : x + 3] = canvas[4, x + 1 : x + 3] = True
-            canvas[2:4, x] = canvas[2:4, x + 3] = True
-            unit = upscale(f.render("F"), 2)
-            canvas[0 : unit.shape[0], x + 5 : x + 5 + unit.shape[1]] |= unit
-
     def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
         f = self.font
         wall = self.wall()
@@ -474,7 +479,7 @@ class SkyView(View):
         canvas[y_moon : y_moon + self.MOON, 1 : 1 + self.MOON] |= moon_disc(
             phase, self.MOON, south=self.loc.lat < 0)
 
-        self._draw_temp(canvas, fmt(snap, "wx.temp", "{:.0f}", now=now))
+        draw_temp(canvas, f, fmt(snap, "wx.temp", "{:.0f}", now=now), self.x0)
 
         # Phase name, right-flush beside the temperature, one word a line.
         for i, word in enumerate(phase.name):
@@ -534,3 +539,147 @@ class AlertView(View):
         y = lh + 1
         if y + self.font.height <= HEIGHT:
             self.font.draw(canvas, line, 2, y)
+
+
+
+def _fresh_value(snap: Snapshot, key: str, now: float):
+    """A reading's value, or None if absent or aged out -- the composite
+    readings (hourly/daily tuples) can't go through `fmt()`, so this is the
+    same freshness rule for them."""
+    reading = snap.get(key)
+    if reading is None or not reading.fresh(now):
+        return None
+    return reading.value
+
+
+class WeatherNowView(View):
+    """Current conditions: big temperature, feels-like, and a column of
+    condition, humidity and wind.
+
+        54'F          cloudy  (icon)
+        feels 51      RH 62%
+                      11mph ->W
+    """
+
+    name = "now"
+
+    def __init__(self, font: Font):
+        self.font = font
+
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+        f = self.font
+        draw_temp(canvas, f, fmt(snap, "wx.temp", "{:.0f}", now=now), 0)
+        f.draw(canvas, "feels " + fmt(snap, "wx.feels", "{:.0f}", now=now), 0, 18)
+
+        x = 58
+        code = _fresh_value(snap, "wx.code", now)
+        word, icon = describe(code) if code is not None else (MISSING, None)
+        f.draw(canvas, word, x, 1)
+        if icon is not None:
+            canvas[0:10, WIDTH - 11 : WIDTH - 1] |= ICONS[icon]
+        f.draw(canvas, "RH " + fmt(snap, "wx.rh", "{:.0f}%", now=now), x, 12)
+
+        y = 23
+        f.draw(canvas, fmt(snap, "wx.wind", "{:.0f}mph", now=now), x, y)
+        deg = _fresh_value(snap, "wx.wind_dir", now)
+        if deg is not None and _fresh_value(snap, "wx.wind", now) is not None:
+            ax = x + f.measure("100mph") + 2
+            canvas[y : y + 7, ax : ax + 7] |= wind_arrow(deg)
+            f.draw(canvas, compass(deg), ax + 9, y)
+
+
+def _polyline(canvas: np.ndarray, pts: list[tuple[int, int]]) -> None:
+    """Connect integer points with 1px lines. Steps are the longer axis, so
+    steep segments have no gaps."""
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        n = max(abs(x1 - x0), abs(y1 - y0), 1)
+        xs = np.rint(np.linspace(x0, x1, n + 1)).astype(int)
+        ys = np.rint(np.linspace(y0, y1, n + 1)).astype(int)
+        canvas[ys, xs] = True
+
+
+class HourlyView(View):
+    """Next-12-hours temperature polyline with precipitation-chance bars.
+
+    Autoscaled to the data's min/max, but never tighter than
+    `MIN_RANGE_F` degrees (same idea as `MIN_RANGE_FRACTION` in
+    demos/btc_sparkline.py): a flat 52-53F day would otherwise be stretched
+    into a dramatic-looking swing. A fixed degree floor rather than a
+    fraction, because a fraction of a Fahrenheit value near 0 is meaningless.
+    """
+
+    name = "hourly"
+
+    MIN_RANGE_F = 8.0
+    PLOT_W = 98       # x span of the graph: [0, PLOT_W)
+    PLOT_H = 21       # temperature line rows [0, PLOT_H)
+    BAR_H = 8         # pop bars occupy the bottom BAR_H rows
+
+    def __init__(self, small: Font | None = None):
+        self.small = small or load_font("tomthumb")
+
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+        s = self.small
+        hourly = _fresh_value(snap, "wx.hourly", now)
+        col = WIDTH - 4 * s.advance - 1
+        if not hourly:
+            s.draw(canvas, MISSING, col, 0)
+            return
+        temps = [t for t, _ in hourly]
+        lo, hi = min(temps), max(temps)
+        span = hi - lo
+        if span < self.MIN_RANGE_F:
+            mid = (hi + lo) / 2  # centre the flat stretch, don't pin it low
+            lo, hi = mid - self.MIN_RANGE_F / 2, mid + self.MIN_RANGE_F / 2
+            span = self.MIN_RANGE_F
+        n = len(hourly)
+        xs = [round(i * (self.PLOT_W - 1) / max(n - 1, 1)) for i in range(n)]
+        ys = [round((hi - t) / span * (self.PLOT_H - 1)) for t in temps]
+        _polyline(canvas, list(zip(xs, ys)))
+        for x, (_, pop) in zip(xs, hourly):
+            if pop:
+                h = max(1, round(pop / 100.0 * self.BAR_H))
+                canvas[HEIGHT - h : HEIGHT, x] = True
+
+        s.draw(canvas, f"H{max(temps):.0f}", col, 0)
+        s.draw(canvas, f"L{min(temps):.0f}", col, 7)
+        s.draw(canvas, f"{n}h", col, 14)
+
+
+class ForecastView(View):
+    """Three day columns: label, icon, hi/lo, chance of rain."""
+
+    name = "forecast"
+
+    COL_W = 42
+
+    def __init__(self, font: Font, small: Font | None = None):
+        self.font = font
+        self.small = small or load_font("tomthumb")
+
+    @staticmethod
+    def day_label(iso: str, index: int) -> str:
+        if index == 0:
+            return "TODAY"
+        return _WEEKDAYS[datetime.date.fromisoformat(iso).weekday()]
+
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+        f, s = self.font, self.small
+        daily = _fresh_value(snap, "wx.daily", now)
+        for i in range(DAILY_COUNT):
+            x0 = i * self.COL_W + 1
+            cx = x0 + self.COL_W // 2
+
+            def centered(font: Font, text: str, y: int) -> None:
+                font.draw(canvas, text, cx - font.measure(text) // 2, y)
+
+            if daily is None or i >= len(daily):
+                centered(f, MISSING, 14)
+                continue
+            iso, code, hi, lo, pop = daily[i]
+            centered(s, self.day_label(iso, i), 0)
+            icon = describe(code)[1]
+            if icon is not None:
+                canvas[7:17, cx - 5 : cx + 5] |= ICONS[icon]
+            centered(f, f"{hi:.0f}/{lo:.0f}", 18)
+            centered(s, MISSING if pop is None else f"{pop:.0f}%", 27)

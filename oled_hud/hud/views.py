@@ -21,6 +21,7 @@ through the layout is how a HUD ends up displaying one field's last-known
 number forever.
 """
 
+import datetime
 import math
 import time
 from collections.abc import Callable
@@ -32,6 +33,7 @@ from oled_hud.hud.font import Font, load as load_font, upscale
 from oled_hud.hud.producers import format_uptime
 from oled_hud.hud.sky import Location, MoonPhase, moon_phase, sun_times
 from oled_hud.hud.store import Snapshot
+from oled_hud.hud.weather import DAILY_COUNT, ICONS, ICONS_LARGE, compass, describe, wind_arrow
 from oled_hud.pack import pack_bits
 
 MISSING = "--"
@@ -407,6 +409,23 @@ def moon_disc(phase: MoonPhase, size: int, *, south: bool = False) -> np.ndarray
     return disc[:, ::-1] if south else disc
 
 
+def draw_temp(canvas: np.ndarray, font: Font, temp: str, x0: int) -> int:
+    """Temperature in 2x type with a drawn degree ring -- the vendored fonts
+    are ASCII-only, so there's no glyph for one. Returns the x just past the
+    "F" so a caller can lay things out to its right."""
+    big = upscale(font.render(temp), 2)
+    h, w = big.shape
+    canvas[0:h, x0 : x0 + w] |= big
+    x = x0 + w + 1
+    if temp == MISSING:
+        return x
+    canvas[1, x + 1 : x + 3] = canvas[4, x + 1 : x + 3] = True
+    canvas[2:4, x] = canvas[2:4, x + 3] = True
+    unit = upscale(font.render("F"), 2)
+    canvas[0 : unit.shape[0], x + 5 : x + 5 + unit.shape[1]] |= unit
+    return x + 5 + unit.shape[1]
+
+
 class SkyView(View):
     """The moon at tonight's phase, outdoor temperature, sunrise and sunset.
 
@@ -450,20 +469,6 @@ class SkyView(View):
             self._sun_date, self._sun = date, sun_times(*date, self.loc)
         return self._sun
 
-    def _draw_temp(self, canvas: np.ndarray, temp: str) -> None:
-        """Temperature in 2x type with a drawn degree ring -- the vendored
-        fonts are ASCII-only, so there's no glyph for one."""
-        f = self.font
-        big = upscale(f.render(temp), 2)
-        h, w = big.shape
-        canvas[0:h, self.x0 : self.x0 + w] |= big
-        x = self.x0 + w + 1
-        if temp != MISSING:
-            canvas[1, x + 1 : x + 3] = canvas[4, x + 1 : x + 3] = True
-            canvas[2:4, x] = canvas[2:4, x + 3] = True
-            unit = upscale(f.render("F"), 2)
-            canvas[0 : unit.shape[0], x + 5 : x + 5 + unit.shape[1]] |= unit
-
     def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
         f = self.font
         wall = self.wall()
@@ -474,7 +479,7 @@ class SkyView(View):
         canvas[y_moon : y_moon + self.MOON, 1 : 1 + self.MOON] |= moon_disc(
             phase, self.MOON, south=self.loc.lat < 0)
 
-        self._draw_temp(canvas, fmt(snap, "wx.temp", "{:.0f}", now=now))
+        draw_temp(canvas, f, fmt(snap, "wx.temp", "{:.0f}", now=now), self.x0)
 
         # Phase name, right-flush beside the temperature, one word a line.
         for i, word in enumerate(phase.name):
@@ -534,3 +539,164 @@ class AlertView(View):
         y = lh + 1
         if y + self.font.height <= HEIGHT:
             self.font.draw(canvas, line, 2, y)
+
+
+
+def _fresh_value(snap: Snapshot, key: str, now: float):
+    """A reading's value, or None if absent or aged out -- the composite
+    readings (hourly/daily tuples) can't go through `fmt()`, so this is the
+    same freshness rule for them."""
+    reading = snap.get(key)
+    if reading is None or not reading.fresh(now):
+        return None
+    return reading.value
+
+
+class WeatherNowView(View):
+    """Current conditions in three blocks, each at least 2px from the next:
+
+        54'F        (20x20)   cloudy
+        feels 51    ( icon )  RH 62%
+                              11mph ->W
+
+    Left: temperature in 2x type and feels-like. Middle: a 20x20 condition
+    icon, vertically centred. Right: condition word, humidity, wind. The
+    icon sits at a fixed x just past the widest temperature we draw ("-10F"
+    or "100F" -- 46px), so it never moves between readings.
+    """
+
+    name = "now"
+
+    ICON_X = 48
+    TEXT_X = 71  # icon ends at x=67; 3px gap
+
+    def __init__(self, font: Font):
+        self.font = font
+
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+        f = self.font
+        draw_temp(canvas, f, fmt(snap, "wx.temp", "{:.0f}", now=now), 0)
+        f.draw(canvas, "feels " + fmt(snap, "wx.feels", "{:.0f}", now=now), 0, 18)
+
+        x = self.TEXT_X
+        code = _fresh_value(snap, "wx.code", now)
+        word, icon = describe(code) if code is not None else (MISSING, None)
+        f.draw(canvas, word, x, 1)
+        # Unknown code or stale data: no icon rather than a misleading one.
+        if icon is not None:
+            y = (HEIGHT - 20) // 2
+            canvas[y : y + 20, self.ICON_X : self.ICON_X + 20] |= ICONS_LARGE[icon]
+        f.draw(canvas, "RH " + fmt(snap, "wx.rh", "{:.0f}%", now=now), x, 12)
+
+        y = 23
+        f.draw(canvas, fmt(snap, "wx.wind", "{:.0f}mph", now=now), x, y)
+        deg = _fresh_value(snap, "wx.wind_dir", now)
+        if deg is not None and _fresh_value(snap, "wx.wind", now) is not None:
+            ax = x + f.measure("100mph") + 2
+            canvas[y : y + 7, ax : ax + 7] |= wind_arrow(deg)
+            f.draw(canvas, compass(deg), ax + 9, y)
+
+
+def hour_label(iso: str) -> str:
+    """"2026-10-05T15:00" -> "3p". The series is already local time
+    (`timezone=auto`), so this is a slice, not a conversion."""
+    hour = int(iso[11:13])
+    return f"{hour % 12 or 12}{'a' if hour < 12 else 'p'}"
+
+
+class HourlyView(View):
+    """Four hours ahead as four 32px columns: +3h, +6h, +9h, +12h.
+
+    Per column, top to bottom: local hour, a 20x20 icon, then one row of
+    "temp pop%". The two numbers share a row so the icon can be as big as
+    the panel allows. The rows add up to exactly 32 -- 5px label (uppercase,
+    so no descender dips into the gap) + 1 + 20 icon + 1 + 5px numbers --
+    which is why 20x20 is the largest set that fits with a gap on both sides.
+
+    An earlier version drew a temperature graph, then 10x10 icons with the
+    temperature in 2x-ish type; both were dropped for readability.
+
+    Open-Meteo's hourly series starts at the *current* hour (index 0), so an
+    index is the hours ahead; `weather.HOURLY_COUNT` is 13 so index 12
+    exists. Stale data draws "--" and no icons, never a frozen forecast.
+    """
+
+    name = "hourly"
+
+    COL_W = WIDTH // 4
+    HOURS_AHEAD = (3, 6, 9, 12)  # indices into the series == hours ahead
+    ICON_Y = 6                   # 20px icon occupies rows 6..25
+    NUMBERS_Y = 27               # tomthumb row 27..31
+
+    def __init__(self, small: Font | None = None, font: Font | None = None):
+        self.small = small or load_font("tomthumb")
+        self.font = font or load_font("spleen")
+
+    def numbers(self, temp: float, pop: float | None) -> str:
+        """"49 70%", or "49 --" for a null pop. The panel has 32px per
+        column and a 3-digit pop with a 3-char temperature ("-12 100%")
+        would fill all of it and touch the next column, so the % is dropped
+        when the string wouldn't leave a 1px margin each side."""
+        pop_text = MISSING if pop is None else f"{pop:.0f}%"
+        text = f"{temp:.0f} {pop_text}"
+        if self.small.measure(text) > self.COL_W - 2:
+            text = text.rstrip("%")
+        return text
+
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+        f, s = self.font, self.small
+        hourly = _fresh_value(snap, "wx.hourly", now)
+        for k, idx in enumerate(self.HOURS_AHEAD):
+            cx = k * self.COL_W + self.COL_W // 2
+
+            def centered(font: Font, text: str, y: int) -> None:
+                font.draw(canvas, text, cx - font.measure(text) // 2, y)
+
+            if hourly is None or idx >= len(hourly):
+                centered(f, MISSING, 14)
+                continue
+            iso, temp, pop, code = hourly[idx]
+            centered(s, hour_label(iso).upper(), 0)
+            icon = describe(code)[1] if code is not None else None
+            if icon is not None:
+                canvas[self.ICON_Y : self.ICON_Y + 20, cx - 10 : cx + 10] |= ICONS_LARGE[icon]
+            centered(s, self.numbers(temp, pop), self.NUMBERS_Y)
+
+
+class ForecastView(View):
+    """Three day columns: label, icon, hi/lo, chance of rain."""
+
+    name = "forecast"
+
+    COL_W = 42
+
+    def __init__(self, font: Font, small: Font | None = None):
+        self.font = font
+        self.small = small or load_font("tomthumb")
+
+    @staticmethod
+    def day_label(iso: str, index: int) -> str:
+        if index == 0:
+            return "TODAY"
+        return _WEEKDAYS[datetime.date.fromisoformat(iso).weekday()]
+
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+        f, s = self.font, self.small
+        daily = _fresh_value(snap, "wx.daily", now)
+        for i in range(DAILY_COUNT):
+            x0 = i * self.COL_W + 1
+            cx = x0 + self.COL_W // 2
+
+            def centered(font: Font, text: str, y: int) -> None:
+                font.draw(canvas, text, cx - font.measure(text) // 2, y)
+
+            if daily is None or i >= len(daily):
+                centered(f, MISSING, 14)
+                continue
+            iso, code, hi, lo, pop = daily[i]
+            centered(s, self.day_label(iso, i), 0)
+            icon = describe(code)[1]
+            if icon is not None:
+                canvas[7:17, cx - 5 : cx + 5] |= ICONS[icon]
+            centered(f, f"{hi:.0f}/{lo:.0f}", 18)
+            centered(s, MISSING if pop is None else f"{pop:.0f}%", 27)

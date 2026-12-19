@@ -46,12 +46,14 @@ from oled_hud.hud.alerts import Alerts
 from oled_hud.hud.compositor import Compositor
 from oled_hud.hud.font import Font, load as load_font, names as font_names
 from oled_hud.hud.portfolio import CoinbasePortfolio
-from oled_hud.hud.producers import Producer, ProducerThread, default_producers
+from oled_hud.hud.producers import Producer, ProducerThread, dedupe_factories, default_producers
 from oled_hud.hud.scenes import SceneError, add_scene_args, load_scenes, resolve
 from oled_hud.hud.scheduler import Scheduler
-from oled_hud.hud.sky import OpenMeteoWeather, load_location
+from oled_hud.hud.sky import load_location
 from oled_hud.hud.store import Store
-from oled_hud.hud.views import AlertView, ClockView, PortfolioView, SkyView, SysView, View
+from oled_hud.hud.views import (AlertView, ClockView, ForecastView, HourlyView, PortfolioView,
+                                SkyView, SysView, View, WeatherNowView)
+from oled_hud.hud.weather import OpenMeteoWeather
 
 FPS = 60.0
 DEFAULT_LOCK_PATH = os.path.expanduser("~/.oled-hud.lock")
@@ -65,19 +67,32 @@ VIEW_FACTORIES: dict[str, Callable[[Font], View]] = {
     "clock": ClockView,
     "portfolio": PortfolioView,
     "sky": lambda font: SkyView(font, load_location()),
+    "now": WeatherNowView,
+    "hourly": lambda font: HourlyView(),
+    "forecast": ForecastView,
 }
 
 #: Producers a view needs beyond the always-on local-system set, started only
 #: when that view is in the rotation -- so a daemon without `portfolio` never
 #: imports the Coinbase SDK, reads credentials or touches the network.
+def _weather() -> Producer:
+    return OpenMeteoWeather(load_location())
+
+
+# Every weather view maps to this one function object, so `build_producers`
+# can dedupe by identity and a scene rotating all four starts one poller.
 VIEW_PRODUCERS: dict[str, Callable[[], Producer]] = {
     "portfolio": CoinbasePortfolio,
-    "sky": lambda: OpenMeteoWeather(load_location()),
+    "sky": _weather,
+    "now": _weather,
+    "hourly": _weather,
+    "forecast": _weather,
 }
 
 
 def build_producers(names: list[str]) -> list[Producer]:
-    return default_producers() + [VIEW_PRODUCERS[n]() for n in names if n in VIEW_PRODUCERS]
+    factories = dedupe_factories(VIEW_PRODUCERS[n] for n in names if n in VIEW_PRODUCERS)
+    return default_producers() + [factory() for factory in factories]
 
 
 def build_views(names: list[str], font: Font) -> list[View]:

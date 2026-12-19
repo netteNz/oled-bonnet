@@ -184,7 +184,7 @@ hardware.
 | `font.py` + `fonts/` | Bitmap text with numpy only, no PIL. `fonts/*.py` are generated base64-packed glyph data; rendering a string is one fancy-index plus a reshape. `load("spleen")` (5x8, 25x4), `load("tomthumb")` / `load("fixed4x6")` (4x6, 32x5). **Spleen is the default** — see `PROGRESS.md` session 9 for why the 4x6 faces lost. `upscale()` (H2) integer-repeats a rendered bitmap for large type rather than vendoring a second, bigger font. |
 | `views.py` | A `View` base (H2: `name`, `refresh`, shared `render_into()`), with `SysView`, `ClockView` (big type via `font.upscale()`, reading injected wall time, 12-hour with AM/PM), `PortfolioView`, `SkyView` and `AlertView`. A view turns a `Store` snapshot into pixels **and nothing else** — no timer, no polling, no panel — precisely so a scheduler can own the "when" without the view having an opinion. `row()` packs several fields per line (first flush left, last flush right, middles evenly spaced), which is what lets the readable 4-line font carry the same content as a 5-line one. |
 | `portfolio.py` | Coinbase portfolio producer for `PortfolioView`: one `get_portfolio_breakdown()` call returns every spot holding already priced in USD, so nothing is hand-listed. Polled, not streamed. Credentials from `.env.secrets`. |
-| `sky.py` | Sunrise/sunset (NOAA equation) and moon phase (Meeus) computed locally from the date and `SKY_LAT`/`SKY_LON` in `.env.secrets` (kept out of git); outdoor temperature from Open-Meteo (no key) via an ordinary `Producer`, so a failed poll ages out to `--`. Feeds `SkyView`. |
+| `sky.py` | Sunrise/sunset (NOAA equation) and moon phase (Meeus) computed locally from the date and `SKY_LAT`/`SKY_LON` in `.env.secrets` (kept out of git); outdoor temperature from Open-Meteo (no key) via an ordinary `Producer`, so a failed poll ages out to `--`. Feeds `SkyView`. `weather.py` now owns the Open-Meteo producer (re-exported here): one request carries current, 12h hourly and 3-day daily data for `SkyView`, `WeatherNowView`, `HourlyView` and `ForecastView`, which share one deduped producer. |
 | `scheduler.py` | Phase H2. `Scheduler.frame()` decides every frame whether a redraw is owed — a `store.version` change (the H1 case), a view's own `refresh` cadence, a dwell timer expiring (rotation), or an alert appearing/clearing (preemption). Alert lookups use `store.get()` on individual keys; a full `snapshot()` happens only on a frame that actually renders. |
 | `alerts.py` | Phase H2. `Rule`/`Alerts` evaluate threshold conditions (hysteresis + a `for_s` hold timer) against a snapshot **on the render thread** — deliberately not a `Producer`, since poll-and-forget has nowhere to keep that state. A stale reading never fires. |
 | `transition.py` | Phase H2. Horizontal slide between two packed framebuffers — pure column indexing (page-major MVLSB slides sideways without unpacking), no PIL, time-driven like `effects.Effect`. `retarget()` swaps the incoming frame mid-slide without restarting progress. |
@@ -361,12 +361,10 @@ The H2 merge (2026-09-20) is `7982035`; its two conflicts were both
 documentation (the duplicate session-11 numbering, resolved by date order,
 and `README.md`'s Open Items).
 
-### The Pi's checkout is not a clean clone
+### The Pi's checkout
 
-`~/Scripts/oled` on the Pi sits at `8576e61` with the sky-view files copied
-over by hand from Windows (CRLF line endings; content identical to `main`).
-`git pull` there will refuse until those copies are discarded:
-`git checkout -- . && git clean -n` (review), then `git pull`.
+`~/Scripts/oled` on the Pi is now a clean clone at `77b9340`; the old
+hand-copied sky-view files are gone, so `git pull` works as normal.
 
 ---
 

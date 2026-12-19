@@ -304,6 +304,7 @@ def test_the_render_path_never_imports_pil():
         "import oled_hud.hud.font, oled_hud.hud.store,"
         " oled_hud.hud.producers, oled_hud.hud.views, oled_hud.hud.compositor,"
         " oled_hud.hud.scheduler, oled_hud.hud.alerts, oled_hud.hud.transition,"
+        " oled_hud.hud.weather, oled_hud.hud.sky,"
         " oled_hud.pack, oled_hud.clock;"
         "print([m for m in sys.modules if m.split('.')[0] in ('PIL',)])"
     )
@@ -509,3 +510,223 @@ def test_show_none_blanks_a_previously_shown_alert():
     canvas = np.zeros((HEIGHT, WIDTH), dtype=bool)
     view.render(canvas, snap(**{"cpu.temp": 90.0}), NOW)
     assert not canvas.any()
+
+
+# -- Weather views ----------------------------------------------------------
+
+def _weather_snap(ttl: float = 600.0, at: float = NOW):
+    import json
+    from pathlib import Path
+
+    from oled_hud.hud.weather import parse_all
+    data = json.loads((Path(__file__).parent / "fixtures" / "open_meteo.json").read_text())
+    return {k: Reading(k, v, at, ttl) for k, v in parse_all(data).items()}
+
+
+def _canvas(view, snapshot, now=NOW):
+    canvas = np.zeros((HEIGHT, WIDTH), dtype=bool)
+    view.render(canvas, snapshot, now)
+    return canvas
+
+
+def _weather_views():
+    from oled_hud.hud.views import ForecastView, HourlyView, WeatherNowView
+    return [WeatherNowView(load("spleen")), HourlyView(), ForecastView(load("spleen"))]
+
+
+def test_weather_views_render_from_fixture_data():
+    for view in _weather_views():
+        assert _canvas(view, _weather_snap()).any(), view.name
+
+
+def test_weather_views_are_named_for_the_scene_config():
+    assert [v.name for v in _weather_views()] == ["now", "hourly", "forecast"]
+
+
+def test_stale_weather_draws_no_data_graphics():
+    from oled_hud.hud.views import HourlyView, WeatherNowView
+    stale = _weather_snap(ttl=1.0, at=0.0)  # aged out by NOW
+    now_c, hourly_c, fc_c = (_canvas(v, stale) for v in _weather_views())
+    # Hourly: no hour labels or icons or pop (rows 0-6, 7-16, 27+); only the
+    # "--" placeholders may be lit.
+    assert not hourly_c[0:13].any() and not hourly_c[23:].any()
+    assert hourly_c[14:22].any()
+    # Forecast: no icon area (rows 7..16) in any column.
+    assert not fc_c[7:17].any()
+    # Now: no condition icon, no wind arrow.
+    x = WeatherNowView.ICON_X
+    assert not now_c[:, x : x + 20].any()
+    assert not now_c[23:30, 100:110].any()
+    # And the stale numbers are the "--" placeholder, not frozen values.
+    fresh_c = _canvas(_weather_views()[0], _weather_snap())
+    assert not np.array_equal(now_c, fresh_c)
+
+
+def test_now_view_icon_is_20px_vertically_centred_and_clear_of_text():
+    from oled_hud.hud.views import WeatherNowView
+    view = WeatherNowView(load("spleen"))
+    canvas = _canvas(view, _weather_snap())
+    x0 = WeatherNowView.ICON_X
+    icon = canvas[:, x0 : x0 + 20]
+    rows = np.flatnonzero(icon.any(axis=1))
+    assert rows.min() >= 6 and rows.max() <= 25
+    # >= 2px of blank columns either side of the icon block.
+    assert not canvas[:, x0 - 2 : x0].any()
+    assert not canvas[:, x0 + 20 : x0 + 22].any()
+
+
+def test_now_view_unknown_code_draws_no_icon():
+    from oled_hud.hud.views import WeatherNowView
+    snapshot = _weather_snap()
+    snapshot["wx.code"] = Reading("wx.code", 1234, NOW, 600.0)
+    canvas = _canvas(WeatherNowView(load("spleen")), snapshot)
+    x = WeatherNowView.ICON_X
+    assert not canvas[:, x : x + 20].any()
+
+
+def test_every_weather_code_group_has_a_large_icon_in_the_now_view():
+    from oled_hud.hud.views import WeatherNowView
+    view = WeatherNowView(load("spleen"))
+    x = WeatherNowView.ICON_X
+    for code in (0, 2, 3, 45, 53, 63, 73, 95):
+        snapshot = _weather_snap()
+        snapshot["wx.code"] = Reading("wx.code", code, NOW, 600.0)
+        assert _canvas(view, snapshot)[:, x : x + 20].any(), code
+
+
+def test_now_view_shows_dashes_for_each_missing_value():
+    from oled_hud.hud.views import WeatherNowView
+    partial = {k: v for k, v in _weather_snap().items() if k != "wx.rh"}
+    view = WeatherNowView(load("spleen"))
+    full, missing = _canvas(view, _weather_snap()), _canvas(view, partial)
+    assert not np.array_equal(full, missing)
+    assert missing[12:20, WeatherNowView.TEXT_X :].any()  # "RH --" is still drawn
+
+
+def test_hour_label_is_local_twelve_hour():
+    from oled_hud.hud.views import hour_label
+    assert hour_label("2026-10-05T15:00") == "3p"
+    assert hour_label("2026-10-06T00:00") == "12a"
+    assert hour_label("2026-10-05T12:00") == "12p"
+    assert hour_label("2026-10-05T09:00") == "9a"
+
+
+def test_hourly_columns_use_indices_3_6_9_12_with_labels_from_time_strings():
+    from oled_hud.hud.views import HourlyView
+    assert HourlyView.HOURS_AHEAD == (3, 6, 9, 12)
+    view = HourlyView()
+    base = _canvas(view, _weather_snap())
+    w = HourlyView.COL_W
+    # Relabelling the time of one index changes exactly that column's label rows.
+    for k, idx in enumerate(HourlyView.HOURS_AHEAD):
+        changed = _weather_snap()
+        series = list(changed["wx.hourly"].value)
+        series[idx] = ("2026-10-05T20:00",) + series[idx][1:]
+        changed["wx.hourly"] = Reading("wx.hourly", tuple(series), NOW, 600.0)
+        other = _canvas(view, changed)
+        for j in range(4):
+            col = np.s_[:, j * w : (j + 1) * w]
+            assert np.array_equal(base[col], other[col]) == (j != k), (idx, j)
+    # An index outside the four doesn't appear anywhere.
+    unused = _weather_snap()
+    series = list(unused["wx.hourly"].value)
+    series[4] = ("2026-10-05T20:00", 99.0, 99.0, 95)
+    unused["wx.hourly"] = Reading("wx.hourly", tuple(series), NOW, 600.0)
+    assert np.array_equal(base, _canvas(view, unused))
+
+
+def test_hourly_has_no_graph_or_divider():
+    from oled_hud.hud.views import HourlyView
+    canvas = _canvas(HourlyView(), _weather_snap())
+    assert not canvas[:, 31].all() and not canvas[:, 63].all()
+    # Columns are blank between the icon and temperature rows' edges: nothing
+    # is drawn in the 2px gutters between columns.
+    for edge in (30, 31, 62, 63, 94, 95):
+        assert not canvas[:, edge].any(), edge
+
+
+def test_hourly_unknown_code_draws_no_icon():
+    from oled_hud.hud.views import HourlyView
+    snapshot = _weather_snap()
+    series = list(snapshot["wx.hourly"].value)
+    series[3] = series[3][:3] + (1234,)
+    snapshot["wx.hourly"] = Reading("wx.hourly", tuple(series), NOW, 600.0)
+    canvas = _canvas(HourlyView(), snapshot)
+    assert not canvas[6:26, 0 : HourlyView.COL_W].any()
+    assert canvas[6:26, HourlyView.COL_W : 2 * HourlyView.COL_W].any()
+
+
+def test_hourly_icons_are_20px_inside_their_column_between_label_and_numbers():
+    from oled_hud.hud.views import HourlyView
+    canvas = _canvas(HourlyView(), _weather_snap())
+    w = HourlyView.COL_W
+    for k in range(4):
+        col = canvas[:, k * w : (k + 1) * w]
+        icon = col[6:26]
+        ys, xs = np.nonzero(icon)
+        assert xs.min() >= 6 and xs.max() <= 25  # 20px centred: cols 6..25
+        assert ys.max() - ys.min() >= 12         # actually large, not a 10px icon
+        # 1px gaps above (row 5) and below (row 26) the icon block.
+        assert not col[5].any() and not col[26].any(), k
+        assert col[0:5].any() and col[27:32].any()  # label and numbers present
+
+
+def test_hourly_numbers_share_one_row():
+    from oled_hud.hud.views import HourlyView
+    v = HourlyView()
+    assert v.numbers(49.4, 70.0) == "49 70%"
+    assert v.numbers(49.4, None) == "49 --"
+    assert v.numbers(5.0, 0.0) == "5 0%"
+
+
+def test_hourly_worst_case_numbers_fit_without_clipping():
+    from oled_hud.hud.views import HourlyView
+    v = HourlyView()
+    w = HourlyView.COL_W
+    for temp, pop in ((100.0, 100.0), (-12.0, 100.0), (-12.0, None), (-9.0, 100.0)):
+        text = v.numbers(temp, pop)
+        assert v.small.measure(text) <= w - 2, text
+    # And rendered at the extremes, nothing leaks across a column edge.
+    series = tuple((f"2026-10-05T{h:02d}:00", -12.0, 100.0, 0) for h in range(13))
+    canvas = _canvas(v, {"wx.hourly": Reading("wx.hourly", series, NOW, 600.0)})
+    for edge in (31, 32, 63, 64, 95, 96):
+        assert not canvas[27:32, edge].any(), edge
+
+
+def test_hourly_null_pop_shows_dashes():
+    from oled_hud.hud.views import HourlyView
+    series = tuple((f"2026-10-05T{h:02d}:00", 50.0 + h, None, 3) for h in range(13))
+    canvas = _canvas(HourlyView(), {"wx.hourly": Reading("wx.hourly", series, NOW, 600.0)})
+    full = _canvas(HourlyView(), _weather_snap())
+    assert canvas[27:32].any()  # "--%" style placeholder still drawn
+    assert not np.array_equal(canvas[27:32], full[27:32])
+
+
+def test_hourly_null_pop_and_code_render_without_a_crash():
+    from oled_hud.hud.views import HourlyView
+    series = tuple((f"2026-10-05T{h:02d}:00", 50.0 + h, None, None) for h in range(13))
+    canvas = _canvas(HourlyView(), {"wx.hourly": Reading("wx.hourly", series, NOW, 600.0)})
+    assert canvas.any()
+
+
+def test_forecast_weekday_labels_come_from_the_dates():
+    from oled_hud.hud.views import ForecastView
+    # 2026-10-05 is a Monday.
+    assert ForecastView.day_label("2026-10-05", 0) == "TODAY"
+    assert ForecastView.day_label("2026-10-06", 1) == "TUE"
+    assert ForecastView.day_label("2026-10-07", 2) == "WED"
+    assert ForecastView.day_label("2026-10-11", 1) == "SUN"
+
+
+def test_forecast_pop_none_renders_dashes_not_a_crash():
+    # Fixture's third day has a null pop; it must still render a column.
+    from oled_hud.hud.views import ForecastView
+    canvas = _canvas(ForecastView(load("spleen")), _weather_snap())
+    assert canvas[:, 84:].any()
+
+
+def test_weather_views_pack_into_a_framebuffer():
+    for view in _weather_views():
+        fb = np.zeros((HEIGHT // 8, WIDTH), dtype=np.uint8)
+        view.render_into(fb, _weather_snap(), NOW)
+        assert fb.any()

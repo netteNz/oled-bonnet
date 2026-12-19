@@ -90,12 +90,13 @@ next 12 hours and the next 3 days, and a scene rotating all of them starts one
 poller. All need `SKY_LAT` / `SKY_LON`. Stale data shows `--`, never a frozen
 number.
 
-- `now` -- temperature in big type, `feels NN`, the condition word and icon,
-  humidity, and wind speed with a compass point and an arrow showing where the
-  wind blows toward.
-- `hourly` -- the next 12 hours as a temperature polyline (autoscaled, never
-  tighter than 8 degrees F so a flat day stays flat) with a 1px bar per hour
-  for chance of rain, plus H/L at the right.
+- `now` -- temperature in big type and `feels NN` on the left, a hand-drawn
+  20x20 condition icon in the middle, and the condition word, humidity and
+  wind (speed, compass point, arrow toward) on the right.
+- `hourly` -- a graph and a strip. Left: the next 12 hours as a temperature
+  line with an hourly tick, a dot at now, and H/L (autoscaled, never tighter
+  than 8 degrees F so a flat day stays flat). Right: the +6h and +12h hours,
+  each with its local hour, icon, temperature and chance of rain.
 - `forecast` -- three day columns (`TODAY`, then weekdays) with an icon,
   hi/lo and chance of rain.
 

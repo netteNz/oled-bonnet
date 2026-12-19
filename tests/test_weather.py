@@ -11,6 +11,7 @@ import pytest
 from oled_hud.hud.sky import Location
 from oled_hud.hud.weather import (
     ICONS,
+    ICONS_LARGE,
     WMO,
     OpenMeteoWeather,
     compass,
@@ -39,9 +40,9 @@ def test_parse_current(data):
 
 def test_parse_hourly_keeps_null_pop_as_none(data):
     hourly = parse_hourly(data)["wx.hourly"]
-    assert len(hourly) == 12
-    assert hourly[0] == (54.3, 5.0)
-    assert hourly[7] == (48.0, None)
+    assert len(hourly) == 13
+    assert hourly[0] == ("2026-10-05T13:00", 54.3, 5.0, 3)
+    assert hourly[7] == ("2026-10-05T20:00", 48.0, None, 61)
 
 
 def test_parse_daily_keeps_null_pop_as_none(data):
@@ -64,6 +65,11 @@ def test_a_missing_section_raises(data, section):
         parse_all(broken)
 
 
+def test_a_null_weather_code_is_kept_as_none(data):
+    data["hourly"]["weather_code"][2] = None
+    assert parse_hourly(data)["wx.hourly"][2][3] is None
+
+
 def test_a_null_temperature_raises_rather_than_leaving_a_hole(data):
     data["hourly"]["temperature_2m"][3] = None
     with pytest.raises(TypeError):
@@ -84,6 +90,15 @@ def test_every_icon_key_has_a_10x10_bitmap():
     assert {icon for _, icon in WMO.values()} == set(ICONS)
     for bmp in ICONS.values():
         assert bmp.shape == (10, 10) and bmp.dtype == bool and bmp.any()
+
+
+def test_large_icons_cover_every_icon_key_at_20x20():
+    assert set(ICONS_LARGE) == set(ICONS)
+    for key, bmp in ICONS_LARGE.items():
+        assert bmp.shape == (20, 20) and bmp.dtype == bool, key
+        assert 30 < bmp.sum() < 300, key  # drawn, but not a filled block
+        # Hand-drawn, not an upscale of the small one.
+        assert not np.array_equal(bmp, np.repeat(np.repeat(ICONS[key], 2, 0), 2, 1)), key
 
 
 @pytest.mark.parametrize("deg,name", [
@@ -113,8 +128,8 @@ def test_url_carries_every_parameter():
     assert q["current"][0].split(",") == [
         "temperature_2m", "apparent_temperature", "relative_humidity_2m",
         "wind_speed_10m", "wind_direction_10m", "weather_code"]
-    assert q["hourly"] == ["temperature_2m,precipitation_probability"]
-    assert q["forecast_hours"] == ["12"]
+    assert q["hourly"] == ["temperature_2m,precipitation_probability,weather_code"]
+    assert q["forecast_hours"] == ["13"]  # index 0 is the current hour, so +12h needs 13
     assert q["daily"][0].split(",") == [
         "weather_code", "temperature_2m_max", "temperature_2m_min",
         "precipitation_probability_max"]
@@ -129,4 +144,4 @@ def test_poll_parses_the_response(data, monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen",
                         lambda url, timeout: io.BytesIO(json.dumps(data).encode()))
     out = OpenMeteoWeather(Location(1.0, 2.0)).poll()
-    assert out["wx.temp"] == 54.3 and len(out["wx.hourly"]) == 12
+    assert out["wx.temp"] == 54.3 and len(out["wx.hourly"]) == 13

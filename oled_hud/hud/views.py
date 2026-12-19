@@ -33,7 +33,7 @@ from oled_hud.hud.font import Font, load as load_font, upscale
 from oled_hud.hud.producers import format_uptime
 from oled_hud.hud.sky import Location, MoonPhase, moon_phase, sun_times
 from oled_hud.hud.store import Snapshot
-from oled_hud.hud.weather import DAILY_COUNT, HOURLY_COUNT, compass, describe, ICONS, wind_arrow
+from oled_hud.hud.weather import DAILY_COUNT, ICONS, ICONS_LARGE, compass, describe, wind_arrow
 from oled_hud.pack import pack_bits
 
 MISSING = "--"
@@ -553,15 +553,22 @@ def _fresh_value(snap: Snapshot, key: str, now: float):
 
 
 class WeatherNowView(View):
-    """Current conditions: big temperature, feels-like, and a column of
-    condition, humidity and wind.
+    """Current conditions in three blocks, each at least 2px from the next:
 
-        54'F          cloudy  (icon)
-        feels 51      RH 62%
-                      11mph ->W
+        54'F        (20x20)   cloudy
+        feels 51    ( icon )  RH 62%
+                              11mph ->W
+
+    Left: temperature in 2x type and feels-like. Middle: a 20x20 condition
+    icon, vertically centred. Right: condition word, humidity, wind. The
+    icon sits at a fixed x just past the widest temperature we draw ("-10F"
+    or "100F" -- 46px), so it never moves between readings.
     """
 
     name = "now"
+
+    ICON_X = 48
+    TEXT_X = 71  # icon ends at x=67; 3px gap
 
     def __init__(self, font: Font):
         self.font = font
@@ -571,12 +578,14 @@ class WeatherNowView(View):
         draw_temp(canvas, f, fmt(snap, "wx.temp", "{:.0f}", now=now), 0)
         f.draw(canvas, "feels " + fmt(snap, "wx.feels", "{:.0f}", now=now), 0, 18)
 
-        x = 58
+        x = self.TEXT_X
         code = _fresh_value(snap, "wx.code", now)
         word, icon = describe(code) if code is not None else (MISSING, None)
         f.draw(canvas, word, x, 1)
+        # Unknown code or stale data: no icon rather than a misleading one.
         if icon is not None:
-            canvas[0:10, WIDTH - 11 : WIDTH - 1] |= ICONS[icon]
+            y = (HEIGHT - 20) // 2
+            canvas[y : y + 20, self.ICON_X : self.ICON_X + 20] |= ICONS_LARGE[icon]
         f.draw(canvas, "RH " + fmt(snap, "wx.rh", "{:.0f}%", now=now), x, 12)
 
         y = 23
@@ -598,34 +607,54 @@ def _polyline(canvas: np.ndarray, pts: list[tuple[int, int]]) -> None:
         canvas[ys, xs] = True
 
 
-class HourlyView(View):
-    """Next-12-hours temperature polyline with precipitation-chance bars.
+def hour_label(iso: str) -> str:
+    """"2026-10-05T15:00" -> "3p". The series is already local time
+    (`timezone=auto`), so this is a slice, not a conversion."""
+    hour = int(iso[11:13])
+    return f"{hour % 12 or 12}{'a' if hour < 12 else 'p'}"
 
-    Autoscaled to the data's min/max, but never tighter than
-    `MIN_RANGE_F` degrees (same idea as `MIN_RANGE_FRACTION` in
-    demos/btc_sparkline.py): a flat 52-53F day would otherwise be stretched
-    into a dramatic-looking swing. A fixed degree floor rather than a
-    fraction, because a fraction of a Fahrenheit value near 0 is meaningless.
+
+class HourlyView(View):
+    """The next 12 hours, split into a graph and a strip.
+
+    Left 62px: temperature as a polyline with a tick at every hour, a 3px
+    dot at "now", the series high/low above and "now" / "+12h" below. A
+    first version put a bare 98px line and rain bars on the whole panel and
+    was hard to read, so the graph is smaller and the rain chance moved to
+    the strip as numbers.
+
+    Right 64px: two 32px columns for +6h and +12h, laid out like a
+    `ForecastView` column: hour, icon, temperature, rain chance.
+
+    Open-Meteo's hourly series starts at the *current* hour (index 0), so
+    index 6 is +6h and index 12 is +12h; `weather.HOURLY_COUNT` is 13 for
+    that reason.
+
+    Autoscaled to the data's min/max but never tighter than `MIN_RANGE_F`
+    degrees (same idea as `MIN_RANGE_FRACTION` in demos/btc_sparkline.py): a
+    flat 52-53F day would otherwise be stretched into a dramatic swing. A
+    fixed degree floor rather than a fraction because a fraction of a
+    Fahrenheit value near 0 is meaningless.
     """
 
     name = "hourly"
 
     MIN_RANGE_F = 8.0
-    PLOT_W = 98       # x span of the graph: [0, PLOT_W)
-    PLOT_H = 21       # temperature line rows [0, PLOT_H)
-    BAR_H = 8         # pop bars occupy the bottom BAR_H rows
+    GRAPH_W = 62          # graph occupies x [0, GRAPH_W)
+    DIVIDER_X = 63
+    STRIP_X = 64
+    COL_W = 32
+    STRIP_HOURS = (6, 12)  # indices into the series == hours ahead
+    X_FIRST, X_LAST = 3, 58
+    Y_TOP, Y_BOTTOM = 8, 22  # temperature plot rows, inclusive
 
-    def __init__(self, small: Font | None = None):
+    def __init__(self, small: Font | None = None, font: Font | None = None):
         self.small = small or load_font("tomthumb")
+        self.font = font or load_font("spleen")
 
-    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+    def _graph(self, canvas: np.ndarray, hourly: tuple) -> None:
         s = self.small
-        hourly = _fresh_value(snap, "wx.hourly", now)
-        col = WIDTH - 4 * s.advance - 1
-        if not hourly:
-            s.draw(canvas, MISSING, col, 0)
-            return
-        temps = [t for t, _ in hourly]
+        temps = [h[1] for h in hourly]
         lo, hi = min(temps), max(temps)
         span = hi - lo
         if span < self.MIN_RANGE_F:
@@ -633,17 +662,52 @@ class HourlyView(View):
             lo, hi = mid - self.MIN_RANGE_F / 2, mid + self.MIN_RANGE_F / 2
             span = self.MIN_RANGE_F
         n = len(hourly)
-        xs = [round(i * (self.PLOT_W - 1) / max(n - 1, 1)) for i in range(n)]
-        ys = [round((hi - t) / span * (self.PLOT_H - 1)) for t in temps]
+        height = self.Y_BOTTOM - self.Y_TOP
+        xs = [self.X_FIRST + round(i * (self.X_LAST - self.X_FIRST) / max(n - 1, 1))
+              for i in range(n)]
+        ys = [self.Y_TOP + round((hi - t) / span * height) for t in temps]
         _polyline(canvas, list(zip(xs, ys)))
-        for x, (_, pop) in zip(xs, hourly):
-            if pop:
-                h = max(1, round(pop / 100.0 * self.BAR_H))
-                canvas[HEIGHT - h : HEIGHT, x] = True
+        # 3px vertical tick at each hour so the sample points are visible
+        # on the line; the first is replaced by a filled dot below.
+        for x, y in zip(xs[1:], ys[1:]):
+            canvas[y - 1 : y + 2, x] = True
+        canvas[ys[0] - 1 : ys[0] + 2, xs[0] - 1 : xs[0] + 2] = True
+        # Axis ticks under the 0h / 6h / 12h samples tie the graph to the strip.
+        for idx in (0, *self.STRIP_HOURS):
+            if idx < n:
+                canvas[self.Y_BOTTOM + 2 : self.Y_BOTTOM + 4, xs[idx]] = True
 
-        s.draw(canvas, f"H{max(temps):.0f}", col, 0)
-        s.draw(canvas, f"L{min(temps):.0f}", col, 7)
-        s.draw(canvas, f"{n}h", col, 14)
+        s.draw(canvas, f"H{max(temps):.0f} L{min(temps):.0f}", 0, 0)
+        s.draw(canvas, "now", 0, 27)
+        s.draw(canvas, "+12h", self.GRAPH_W - s.measure("+12h"), 27)
+
+    def _strip(self, canvas: np.ndarray, hourly: tuple | None) -> None:
+        f, s = self.font, self.small
+        for k, idx in enumerate(self.STRIP_HOURS):
+            cx = self.STRIP_X + k * self.COL_W + self.COL_W // 2
+
+            def centered(font: Font, text: str, y: int) -> None:
+                font.draw(canvas, text, cx - font.measure(text) // 2, y)
+
+            if hourly is None or idx >= len(hourly):
+                centered(f, MISSING, 14)
+                continue
+            iso, temp, pop, code = hourly[idx]
+            centered(s, hour_label(iso), 0)
+            icon = describe(code)[1] if code is not None else None
+            if icon is not None:
+                canvas[7:17, cx - 5 : cx + 5] |= ICONS[icon]
+            centered(f, f"{temp:.0f}", 18)
+            centered(s, MISSING if pop is None else f"{pop:.0f}%", 27)
+
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+        hourly = _fresh_value(snap, "wx.hourly", now)
+        canvas[:, self.DIVIDER_X] = True
+        if hourly:
+            self._graph(canvas, hourly)
+        else:
+            self.font.draw(canvas, MISSING, (self.GRAPH_W - self.font.measure(MISSING)) // 2, 14)
+        self._strip(canvas, hourly or None)
 
 
 class ForecastView(View):

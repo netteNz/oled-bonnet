@@ -30,7 +30,10 @@ if TYPE_CHECKING:  # sky.py imports this module (re-export); avoid the cycle
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 
-HOURLY_COUNT = 12
+# 13 samples, not 12: Open-Meteo's hourly series starts at the *current* hour
+# (index 0, timestamped at the top of the hour), so index 12 is "+12h". With
+# 12 samples the last would be +11h and the "+12h" label would lie.
+HOURLY_COUNT = 13
 DAILY_COUNT = 3
 
 
@@ -55,14 +58,21 @@ def parse_current(data: dict) -> dict[str, object]:
 
 
 def parse_hourly(data: dict) -> dict[str, object]:
-    """`hourly=` block -> `wx.hourly`: tuple of (temp, pop | None).
+    """`hourly=` block -> `wx.hourly`: tuple of
+    (iso_time, temp, pop | None, code | None).
 
-    A null *temperature* would make a hole in the polyline, so it is an
-    error (raises) rather than a gap; only pop is allowed to be null.
+    `iso_time` is local (the request says `timezone=auto`), so the hour label
+    needs no conversion. A null *temperature* would make a hole in the
+    polyline, so it is an error (raises) rather than a gap; pop and code may
+    be null and simply draw "--" / no icon.
     """
     h = data["hourly"]
-    temps, pops = h["temperature_2m"], h["precipitation_probability"]
-    out = tuple((float(t), _opt(p)) for t, p in zip(temps, pops))
+    out = tuple(
+        (str(t), float(temp), _opt(pop), None if code is None else int(code))
+        for t, temp, pop, code in zip(
+            h["time"], h["temperature_2m"], h["precipitation_probability"],
+            h["weather_code"])
+    )
     if not out:
         raise ValueError("empty hourly series")
     return {"wx.hourly": out}
@@ -197,6 +207,184 @@ ICONS: dict[str, np.ndarray] = {
 }
 
 
+# -- Large icons (20x20, for the `now` view) ---------------------------------
+# Hand-drawn for the 20px grid rather than upscaled from the 10x10 set: a 2x
+# repeat of those turns every curve into a staircase of 2px blocks.
+
+def _icon20(*rows: str) -> np.ndarray:
+    assert len(rows) == 20 and all(len(r) == 20 for r in rows), [len(r) for r in rows]
+    return np.array([[c == "#" for c in r] for r in rows], dtype=bool)
+
+
+# Cloud body shared by rain/drizzle/snow/fog (10 rows, cols 1-18).
+_CLOUD20 = (
+    "......######........",
+    ".....########.#####.",
+    "....###############.",
+    "..#################.",
+    ".##################.",
+    ".##################.",
+    ".##################.",
+    ".##################.",
+    "..################..",
+    "....############....",
+)
+
+ICONS_LARGE: dict[str, np.ndarray] = {
+    "sun": _icon20(
+        ".........##.........",
+        ".........##.........",
+        "..#......##......#..",
+        "...#............#...",
+        ".......######.......",
+        ".....##########.....",
+        "....############....",
+        "....############....",
+        "....############....",
+        "###.############.###",
+        "###.############.###",
+        "....############....",
+        "....############....",
+        "....############....",
+        ".....##########.....",
+        ".......######.......",
+        "...#............#...",
+        "..#......##......#..",
+        ".........##.........",
+        ".........##.........",
+    ),
+    "partly": _icon20(
+        "......##............",
+        ".#....##....#.......",
+        "..#........#........",
+        ".....####...........",
+        "....######..........",
+        "##.########.##......",
+        "##.########.........",
+        "....######..........",
+        ".....####.....####..",
+        "...........########.",
+        ".........###########",
+        ".......#############",
+        "......##############",
+        "......##############",
+        "......##############",
+        ".......#############",
+        "........############",
+        ".........#########..",
+        "....................",
+        "....................",
+    ),
+    # Layered: a second cloud peeks out behind the front one, with a 1px
+    # gap between them so the two read as separate shapes.
+    "cloud": _icon20(
+        "............###.....",
+        "..........#######...",
+        ".........#########..",
+        "........###########.",
+        "........############",
+        "...........#########",
+        "..............######",
+        "......######........",
+        ".....########.#####.",
+        "....###############.",
+        "..#################.",
+        ".##################.",
+        ".##################.",
+        ".##################.",
+        ".##################.",
+        "..################..",
+        "....############....",
+        "....................",
+        "....................",
+        "....................",
+    ),
+    "fog": _icon20(
+        "......######........",
+        ".....########.#####.",
+        "....###############.",
+        "..#################.",
+        ".##################.",
+        "..################..",
+        "....................",
+        "....................",
+        "..################..",
+        "..################..",
+        "....................",
+        "....................",
+        "....################",
+        "....################",
+        "....................",
+        "....................",
+        "..############......",
+        "..############......",
+        "....................",
+        "....................",
+    ),
+    "drizzle": _icon20(
+        *_CLOUD20,
+        "....................",
+        "...#...#...#...#....",
+        "...#...#...#...#....",
+        "....................",
+        "....................",
+        ".....#...#...#...#..",
+        ".....#...#...#...#..",
+        "....................",
+        "....................",
+        "....................",
+    ),
+    "rain": _icon20(
+        *_CLOUD20,
+        "....................",
+        ".....#...#...#...#..",
+        "....#...#...#...#...",
+        "...#...#...#...#....",
+        "....................",
+        ".......#...#...#....",
+        "......#...#...#.....",
+        ".....#...#...#......",
+        "....................",
+        "....................",
+    ),
+    "snow": _icon20(
+        *_CLOUD20,
+        "....................",
+        "....#.....#.....#...",
+        "...###...###...###..",
+        "....#.....#.....#...",
+        "....................",
+        ".......#.....#......",
+        "......###...###.....",
+        ".......#.....#......",
+        "....................",
+        "....................",
+    ),
+    "storm": _icon20(
+        "......######........",
+        ".....########.#####.",
+        "....###############.",
+        "..#################.",
+        ".##################.",
+        ".##################.",
+        ".##################.",
+        "..################..",
+        "....############....",
+        "....................",
+        ".........#####......",
+        "........#####.......",
+        ".......#####........",
+        "......##########....",
+        "..........#####.....",
+        ".........#####......",
+        "........#####.......",
+        ".......####.........",
+        "......###...........",
+        ".....##.............",
+    ),
+}
+
+
 # -- Wind --------------------------------------------------------------------
 
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
@@ -241,7 +429,7 @@ def wind_arrow(degrees: float, size: int = 7) -> np.ndarray:
 # -- Producer ----------------------------------------------------------------
 
 class OpenMeteoWeather(Producer):
-    """Current conditions, 12-hour and 3-day forecast. Polled every 10
+    """Current conditions, 12-hour (13-sample) and 3-day forecast. Polled every 10
     minutes: Open-Meteo's own model updates are slower than that, and a
     40-minute TTL (the usual four intervals) rides out a flaky connection
     without showing numbers from hours ago."""
@@ -256,7 +444,7 @@ class OpenMeteoWeather(Producer):
             "current": ",".join((
                 "temperature_2m", "apparent_temperature", "relative_humidity_2m",
                 "wind_speed_10m", "wind_direction_10m", "weather_code")),
-            "hourly": "temperature_2m,precipitation_probability",
+            "hourly": "temperature_2m,precipitation_probability,weather_code",
             "forecast_hours": HOURLY_COUNT,
             "daily": ",".join((
                 "weather_code", "temperature_2m_max", "temperature_2m_min",

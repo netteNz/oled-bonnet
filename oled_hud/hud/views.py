@@ -607,10 +607,14 @@ def hour_label(iso: str) -> str:
 class HourlyView(View):
     """Four hours ahead as four 32px columns: +3h, +6h, +9h, +12h.
 
-    Each column is laid out like a `ForecastView` column (same rows, so the
-    two views read as siblings): local hour, 10x10 icon, temperature, rain
-    chance. An earlier version drew a temperature graph beside two columns;
-    it was hard to read at 62px and was dropped for plain numbers.
+    Per column, top to bottom: local hour, a 20x20 icon, then one row of
+    "temp pop%". The two numbers share a row so the icon can be as big as
+    the panel allows. The rows add up to exactly 32 -- 5px label (uppercase,
+    so no descender dips into the gap) + 1 + 20 icon + 1 + 5px numbers --
+    which is why 20x20 is the largest set that fits with a gap on both sides.
+
+    An earlier version drew a temperature graph, then 10x10 icons with the
+    temperature in 2x-ish type; both were dropped for readability.
 
     Open-Meteo's hourly series starts at the *current* hour (index 0), so an
     index is the hours ahead; `weather.HOURLY_COUNT` is 13 so index 12
@@ -621,10 +625,23 @@ class HourlyView(View):
 
     COL_W = WIDTH // 4
     HOURS_AHEAD = (3, 6, 9, 12)  # indices into the series == hours ahead
+    ICON_Y = 6                   # 20px icon occupies rows 6..25
+    NUMBERS_Y = 27               # tomthumb row 27..31
 
     def __init__(self, small: Font | None = None, font: Font | None = None):
         self.small = small or load_font("tomthumb")
         self.font = font or load_font("spleen")
+
+    def numbers(self, temp: float, pop: float | None) -> str:
+        """"49 70%", or "49 --" for a null pop. The panel has 32px per
+        column and a 3-digit pop with a 3-char temperature ("-12 100%")
+        would fill all of it and touch the next column, so the % is dropped
+        when the string wouldn't leave a 1px margin each side."""
+        pop_text = MISSING if pop is None else f"{pop:.0f}%"
+        text = f"{temp:.0f} {pop_text}"
+        if self.small.measure(text) > self.COL_W - 2:
+            text = text.rstrip("%")
+        return text
 
     def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
         f, s = self.font, self.small
@@ -639,12 +656,11 @@ class HourlyView(View):
                 centered(f, MISSING, 14)
                 continue
             iso, temp, pop, code = hourly[idx]
-            centered(s, hour_label(iso), 0)
+            centered(s, hour_label(iso).upper(), 0)
             icon = describe(code)[1] if code is not None else None
             if icon is not None:
-                canvas[7:17, cx - 5 : cx + 5] |= ICONS[icon]
-            centered(f, f"{temp:.0f}", 18)
-            centered(s, MISSING if pop is None else f"{pop:.0f}%", 27)
+                canvas[self.ICON_Y : self.ICON_Y + 20, cx - 10 : cx + 10] |= ICONS_LARGE[icon]
+            centered(s, self.numbers(temp, pop), self.NUMBERS_Y)
 
 
 class ForecastView(View):

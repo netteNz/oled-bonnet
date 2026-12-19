@@ -93,8 +93,8 @@ number.
 - `now` -- temperature in big type and `feels NN` on the left, a hand-drawn
   20x20 condition icon in the middle, and the condition word, humidity and
   wind (speed, compass point, arrow toward) on the right.
-- `hourly` -- four columns for +3h, +6h, +9h and +12h, laid out like the
-  `forecast` columns: local hour, icon, temperature and chance of rain.
+- `hourly` -- four columns for +3h, +6h, +9h and +12h: local hour, a 20x20
+  icon, and one row of temperature and chance of rain (`49 70%`).
 - `forecast` -- three day columns (`TODAY`, then weekdays) with an icon,
   hi/lo and chance of rain.
 

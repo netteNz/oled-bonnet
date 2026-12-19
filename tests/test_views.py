@@ -652,8 +652,45 @@ def test_hourly_unknown_code_draws_no_icon():
     series[3] = series[3][:3] + (1234,)
     snapshot["wx.hourly"] = Reading("wx.hourly", tuple(series), NOW, 600.0)
     canvas = _canvas(HourlyView(), snapshot)
-    assert not canvas[7:17, 0 : HourlyView.COL_W].any()
-    assert canvas[7:17, HourlyView.COL_W : 2 * HourlyView.COL_W].any()
+    assert not canvas[6:26, 0 : HourlyView.COL_W].any()
+    assert canvas[6:26, HourlyView.COL_W : 2 * HourlyView.COL_W].any()
+
+
+def test_hourly_icons_are_20px_inside_their_column_between_label_and_numbers():
+    from oled_hud.hud.views import HourlyView
+    canvas = _canvas(HourlyView(), _weather_snap())
+    w = HourlyView.COL_W
+    for k in range(4):
+        col = canvas[:, k * w : (k + 1) * w]
+        icon = col[6:26]
+        ys, xs = np.nonzero(icon)
+        assert xs.min() >= 6 and xs.max() <= 25  # 20px centred: cols 6..25
+        assert ys.max() - ys.min() >= 12         # actually large, not a 10px icon
+        # 1px gaps above (row 5) and below (row 26) the icon block.
+        assert not col[5].any() and not col[26].any(), k
+        assert col[0:5].any() and col[27:32].any()  # label and numbers present
+
+
+def test_hourly_numbers_share_one_row():
+    from oled_hud.hud.views import HourlyView
+    v = HourlyView()
+    assert v.numbers(49.4, 70.0) == "49 70%"
+    assert v.numbers(49.4, None) == "49 --"
+    assert v.numbers(5.0, 0.0) == "5 0%"
+
+
+def test_hourly_worst_case_numbers_fit_without_clipping():
+    from oled_hud.hud.views import HourlyView
+    v = HourlyView()
+    w = HourlyView.COL_W
+    for temp, pop in ((100.0, 100.0), (-12.0, 100.0), (-12.0, None), (-9.0, 100.0)):
+        text = v.numbers(temp, pop)
+        assert v.small.measure(text) <= w - 2, text
+    # And rendered at the extremes, nothing leaks across a column edge.
+    series = tuple((f"2026-10-05T{h:02d}:00", -12.0, 100.0, 0) for h in range(13))
+    canvas = _canvas(v, {"wx.hourly": Reading("wx.hourly", series, NOW, 600.0)})
+    for edge in (31, 32, 63, 64, 95, 96):
+        assert not canvas[27:32, edge].any(), edge
 
 
 def test_hourly_null_pop_shows_dashes():

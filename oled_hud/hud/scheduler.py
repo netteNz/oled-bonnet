@@ -39,9 +39,16 @@ class Scheduler:
     every switch becomes a hard cut, which is also what a brand-new
     scheduler does for its very first frame -- there is nothing to slide
     *from* yet.
+
+    `dwell` is either one number of seconds for every view, or a function
+    `View -> seconds` so a scene can hold a clock longer than a status page.
+    It is consulted each time a view *lands* (not once at construction), so
+    the function may be backed by live config, and a plain float keeps the
+    pre-scenes behaviour exactly.
     """
 
-    def __init__(self, views: Sequence[View], *, dwell: float = 8.0,
+    def __init__(self, views: Sequence[View], *,
+                 dwell: float | Callable[[View], float] = 8.0,
                  alerts: Alerts | None = None, alert_view: AlertView | None = None,
                  transition: float = 0.3, min_alert: float = 5.0,
                  now: Callable[[], float] = time.monotonic):
@@ -114,6 +121,12 @@ class Scheduler:
 
         return self._maybe_plain_render(fb, store, version, now)
 
+    def _dwell_for(self, view: View) -> float:
+        """Seconds `view` holds once it is on screen. Normalises the
+        float-or-callable `dwell` in one place so the two timer sites can't
+        disagree about which form they were given."""
+        return self.dwell(view) if callable(self.dwell) else self.dwell
+
     # -- alert lookup ---------------------------------------------------
 
     def _top_alert(self, store, now: float) -> Alert | None:
@@ -150,7 +163,8 @@ class Scheduler:
             if len(self.views) > 1:
                 self._idx = (self._idx + 1) % len(self.views)
                 return self.views[self._idx], "rotation"
-            self._dwell_until = now + self.dwell  # nothing to rotate to
+            # Nothing to rotate to: re-arm with the held view's own dwell.
+            self._dwell_until = now + self._dwell_for(self.views[self._idx])
         return None, "rotation"
 
     # -- switching, with or without a slide ------------------------------
@@ -203,7 +217,7 @@ class Scheduler:
         if mode == "alert":
             self._alert_shown_at = now
         else:
-            self._dwell_until = now + self.dwell
+            self._dwell_until = now + self._dwell_for(target)
 
     # -- no switch: maybe still a plain re-render ------------------------
 

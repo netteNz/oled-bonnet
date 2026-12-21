@@ -541,6 +541,38 @@ class AlertView(View):
             self.font.draw(canvas, line, 2, y)
 
 
+class SceneCardView(View):
+    """The scene name, centred, flashed by the scene switcher for ~1s after a
+    button press so the operator sees what they selected.
+
+    Like `AlertView`, the content comes in through `show()` so the view still
+    satisfies the plain `View` contract. Scales x2 when the name fits the
+    panel, else x1, else clips at the edges (slicing, never raises): a long
+    scene name must not take the daemon down.
+    """
+
+    name = "card"
+
+    def __init__(self, font: Font):
+        self.font = font
+        self._text = ""
+
+    def show(self, text: str) -> None:
+        self._text = text
+
+    def render(self, canvas: np.ndarray, snap: Snapshot, now: float) -> None:
+        bits = self.font.render(self._text)
+        h, w = bits.shape
+        if w == 0:
+            return
+        if w * 2 <= WIDTH and h * 2 <= HEIGHT:
+            bits = upscale(bits, 2)
+            h, w = bits.shape
+        x, y = max(0, (WIDTH - w) // 2), max(0, (HEIGHT - h) // 2)
+        vw, vh = min(w, WIDTH - x), min(h, HEIGHT - y)
+        canvas[y : y + vh, x : x + vw] |= bits[:vh, :vw]
+
+
 
 def _fresh_value(snap: Snapshot, key: str, now: float):
     """A reading's value, or None if absent or aged out -- the composite

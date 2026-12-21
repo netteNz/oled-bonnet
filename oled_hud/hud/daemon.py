@@ -27,6 +27,7 @@ here and not just in the ticker.
 """
 
 import argparse
+import dataclasses
 import fcntl
 import os
 import signal
@@ -43,16 +44,18 @@ from oled_hud.clock import FrameClock
 from oled_hud.driver import PartialSSD1305
 from oled_hud.hud import HEIGHT, WIDTH
 from oled_hud.hud.alerts import Alerts
+from oled_hud.hud.button import Debouncer
 from oled_hud.hud.compositor import Compositor
 from oled_hud.hud.font import Font, load as load_font, names as font_names
 from oled_hud.hud.portfolio import CoinbasePortfolio
 from oled_hud.hud.producers import Producer, ProducerThread, dedupe_factories, default_producers
-from oled_hud.hud.scenes import SceneError, add_scene_args, load_scenes, resolve
+from oled_hud.hud.scenes import Scene, SceneError, add_scene_args, load_scenes, resolve
 from oled_hud.hud.scheduler import Scheduler
 from oled_hud.hud.sky import load_location
 from oled_hud.hud.store import Store
+from oled_hud.hud.switcher import SceneSwitcher
 from oled_hud.hud.views import (AlertView, ClockView, ForecastView, HourlyView, PortfolioView,
-                                SkyView, SysView, View, WeatherNowView)
+                                SceneCardView, SkyView, SysView, View, WeatherNowView)
 from oled_hud.hud.weather import OpenMeteoWeather
 
 FPS = 60.0
@@ -151,11 +154,28 @@ def parse_args(argv=None):
                         help="how the panel switches between views")
     parser.add_argument("--transition-s", type=float, default=0.3,
                         help="slide duration in seconds")
-    return parser.parse_args(argv)
+    parser.add_argument("--button-pin", type=int, default=17,
+                        help="BCM GPIO of the scene button (to GND, internal pull-up)")
+    parser.add_argument("--no-button", action="store_true",
+                        help="don't claim the button pin; scenes stay as started")
+    parser.add_argument("--long-press-s", type=float, default=0.8,
+                        help="hold time for a long press (next view)")
+    parser.add_argument("--card-s", type=float, default=1.0,
+                        help="seconds the scene-name card shows after a short press")
+    args = parser.parse_args(argv)
+    # Checked here, not left to Debouncer/SceneSwitcher: those run after the
+    # lock and the panel reset, and a bad flag should exit before either.
+    if args.long_press_s <= 0:
+        parser.error(f"--long-press-s must be > 0, got {args.long_press_s}")
+    if args.card_s < 0:
+        parser.error(f"--card-s must be >= 0, got {args.card_s}")
+    return args
 
 
-def run_loop(comp: Compositor, store: Store, sched: Scheduler, clock: FrameClock,
-             stopping: threading.Event, *, seconds: float = 0.0) -> tuple[int, int, int]:
+def run_loop(comp: Compositor, store: Store, sched: Scheduler | SceneSwitcher,
+             clock: FrameClock, stopping: threading.Event, *, seconds: float = 0.0,
+             button: Callable[[], bool] | None = None,
+             debouncer: Debouncer | None = None) -> tuple[int, int, int]:
     """The frame loop itself, pulled out of `main()` so it's drivable against
     a fake driver and a fake clock with no hardware behind either -- the
     render-gate accounting (renders vs. pushes vs. frames actually pushing)
@@ -169,10 +189,21 @@ def run_loop(comp: Compositor, store: Store, sched: Scheduler, clock: FrameClock
     -- feeding that into freshness or dwell/slide timing would compare two
     unrelated origins and make every reading look either permanently fresh
     or permanently stale depending on which clock happened to be larger.
+
+    `button` (True = pressed) and `debouncer` are given together, and then
+    `sched` must be a `SceneSwitcher`: one pin read per frame (a few
+    microseconds, measured in `demos/button_bench.py`) feeds the debouncer,
+    and whatever event it yields goes to the switcher before the frame is
+    drawn, so a press shows up on the very next frame.
     """
     renders = pushes = frames_pushing = 0
     while not stopping.is_set() and (not seconds or clock.elapsed < seconds):
-        if sched.frame(comp.fb, store, store.now()):
+        now = store.now()
+        if button is not None and debouncer is not None:
+            event = debouncer.update(button(), now)
+            if event is not None:
+                sched.on_event(event, now)
+        if sched.frame(comp.fb, store, now):
             renders += 1
         made = comp.flush()
         if made:
@@ -195,6 +226,12 @@ def main(argv=None):
         sys.exit(f"scenes: {exc}")
     print(f"scene: {scene.name}")
 
+    # Resolve the pin name before the lock/reset for the same reason as the
+    # scenes: a typo'd --button-pin should exit without touching the bus.
+    button_attr = None if args.no_button else getattr(board, f"D{args.button_pin}", None)
+    if not args.no_button and button_attr is None:
+        sys.exit(f"--button-pin: board has no D{args.button_pin}")
+
     lock = acquire_singleton_lock(args.lock_path)  # before any hardware I/O
     display = reset_display()
 
@@ -209,6 +246,7 @@ def main(argv=None):
 
     producers = None
     sched = None
+    pin = None
     clock = FrameClock(args.fps)
     renders = pushes = frames_pushing = 0
     try:
@@ -223,8 +261,9 @@ def main(argv=None):
         store = Store()
         view_names = list(scene.views)
         font = load_font(args.font)
-        views = build_views(view_names, font)
         producer_list = build_producers(view_names)
+        # Startup warm-up is synchronous, before clock.reset(); only runtime
+        # scene swaps warm on the producer thread (see swap_producers).
         for producer in producer_list:
             try:
                 producer.warm()
@@ -232,22 +271,59 @@ def main(argv=None):
                 print(f"warm-up failed for {producer.name}: {exc}")
         producers = ProducerThread(store, producer_list).start()
         transition_s = 0.0 if args.transition == "none" else args.transition_s
-        # resolve() already folded --no-alerts into scene.alerts.
-        alerts = Alerts() if scene.alerts else None
-        alert_view = AlertView(font) if scene.alerts else None
-        # Per-view dwell: view.name is the key scenes use in dwell_by_view.
-        sched = Scheduler(views, dwell=lambda v: scene.dwell_for(v.name), alerts=alerts,
-                          alert_view=alert_view, transition=transition_s)
+
+        def build_scheduler(sc: Scene) -> Scheduler:
+            # --no-alerts is an off switch that must outlive a scene change,
+            # so it is re-applied here (resolve() only folded it into the
+            # startup scene).
+            if args.no_alerts and sc.alerts:
+                sc = dataclasses.replace(sc, alerts=False)
+            alerts = Alerts() if sc.alerts else None
+            alert_view = AlertView(font) if sc.alerts else None
+            # Per-view dwell: view.name is the key scenes use in dwell_by_view.
+            # `transition_s` also applies to rebuilds.
+            return Scheduler(build_views(list(sc.views), font),
+                             dwell=lambda v: sc.dwell_for(v.name), alerts=alerts,
+                             alert_view=alert_view, transition=transition_s)
+
+        def swap_producers(sc: Scene) -> None:
+            nonlocal producers
+            # Same Store: readings both scenes use stay on screen while the
+            # new thread warms. stop_nowait() because the old thread may be
+            # mid-HTTP-call and a join would stall the frame loop.
+            producers.stop_nowait()
+            producers = ProducerThread(store, build_producers(list(sc.views)),
+                                       warm=True).start()
+            print(f"scene: {sc.name}")
+
+        switcher = SceneSwitcher(
+            scenes, scene, build=build_scheduler, swap_producers=swap_producers,
+            set_contrast=lambda v: effects.contrast(display, v),
+            card=SceneCardView(font), card_s=args.card_s)
+        sched = switcher
+
+        button = debouncer = None
+        if button_attr is not None:
+            # Claimed after the lock and reset so a second instance exits
+            # on the lock before it can touch the pin.
+            pin = digitalio.DigitalInOut(button_attr)
+            pin.direction = digitalio.Direction.INPUT
+            pin.pull = digitalio.Pull.UP
+            button = lambda: not pin.value  # active-low: pulled up, pressed = 0
+            debouncer = Debouncer(long_s=args.long_press_s)
 
         # Setup -- producer warm-up especially, ~1s for the Coinbase SDK --
         # happened on this clock's time. Without a reset, frame 1 is due
         # before the loop even starts and gets booked as ~60 dropped frames.
         clock.reset()
         renders, pushes, frames_pushing = run_loop(
-            comp, store, sched, clock, stopping, seconds=args.seconds)
+            comp, store, switcher, clock, stopping, seconds=args.seconds,
+            button=button, debouncer=debouncer)
     except KeyboardInterrupt:
         pass
     finally:
+        if pin is not None:
+            pin.deinit()  # release the line for the next run or the bench
         if producers is not None:
             producers.stop()
         display.fill(0)

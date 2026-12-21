@@ -2,7 +2,9 @@
 # with --scenes-file). Kept outside the repo on purpose; it holds no secrets.
 #
 # Pick a scene at startup:  python -m oled_hud.hud.daemon --scene night
-# Changing scene = restart the daemon. --scene cannot be combined with --views.
+# Change scene at runtime with the GPIO17 button: short press = next scene (in
+# file order, wrapping; a name card shows ~1s), long press = next view.
+# Or restart the daemon. --scene cannot be combined with --views.
 # --no-alerts still turns alerts off on top of any scene.
 
 # Used when neither --scene nor --views is given. Optional; must name a scene

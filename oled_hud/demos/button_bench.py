@@ -1,20 +1,19 @@
 """Bench test for a normally-open push button on GPIO17 (pin 11) to GND,
 shown live on the OLED (and echoed to the terminal).
 
-Not wired into the HUD daemon. It answers three questions before the
-daemon's frame loop depends on the button:
+Not the HUD daemon, but it runs the daemon's very own `Debouncer`
+(`oled_hud.hud.button`), so what you feel on the bench is what the HUD does.
+It answers three questions about the wiring:
 
 1. Is it wired right? Internal pull-up, so idle reads 1 and pressed reads 0.
 2. How bouncy is the switch? Each debounced press reports how many raw edges
    the poller saw. Several edges per press is normal for a cheap tactile.
-3. What does one pin read cost? The daemon will poll once per 16.7ms frame,
-   so the read has to be a rounding error in that budget.
+3. What does one pin read cost? The daemon polls once per 16.7ms frame, so
+   the read has to be a rounding error in that budget.
 
 Polling, not edge interrupts, on purpose: RPi.GPIO 0.7.1's add_event_detect
 fails on recent kernels, and polling at the frame rate doubles as debounce
 (`--stable` matching samples = stable * period ms) with no callback thread.
-The debounce/long-press rules here are the ones planned for the daemon, so
-what you feel on the bench is what the HUD will do.
 
 The panel path takes the daemon's singleton lock and does its hardware
 reset, so it refuses to start while the HUD is running (two processes on the
@@ -35,6 +34,7 @@ import digitalio
 import numpy as np
 
 from oled_hud.hud import HEIGHT, WIDTH
+from oled_hud.hud.button import Debouncer, Event
 from oled_hud.hud.font import Font, load as load_font
 from oled_hud.pack import pack_bits
 
@@ -99,16 +99,18 @@ class Panel:
 def watch(pin, state: State, panel: Panel | None,
           hz: float, stable: int, long_s: float) -> None:
     period = 1.0 / hz
-    raw_prev = state.pressed = not pin.value  # active-low: 0 on the pin = pressed
-    run = 0                # consecutive samples disagreeing with state.pressed
+    deb = Debouncer(stable=stable, long_s=long_s)
+    # active-low: 0 on the pin = pressed. The first update adopts this level.
+    raw_prev = not pin.value
+    deb.update(raw_prev, time.monotonic())
+    state.pressed = deb.pressed
     edges = 0              # raw transitions since the last debounced change
-    down_at = 0.0
-    long_fired = False
     origin = time.monotonic()
+    down_at = origin  # a stuck-low start releases without a real press time
     nxt = origin
     print(f"polling GPIO17 at {hz:g}Hz, debounce {stable} samples "
           f"(~{stable * period * 1000:.0f}ms), long press {long_s}s; Ctrl-C to stop")
-    if state.pressed:
+    if deb.stuck:
         state.last = "stuck low: check wiring"
         print("idle level reads PRESSED -- check wiring (should go to GND, not 3V3)")
     while True:
@@ -116,27 +118,24 @@ def watch(pin, state: State, panel: Panel | None,
         now = time.monotonic()
         t = now - origin
         if raw != raw_prev:
-            edges += 1
+            edges += 1  # raw edges are the bench's own stat; the Debouncer hides them
             raw_prev = raw
-        # Debounce: accept a new level only after `stable` agreeing samples.
-        run = run + 1 if raw != state.pressed else 0
-        if run >= stable:
-            state.pressed, run = raw, 0
-            if state.pressed:
-                down_at, long_fired = now, False
+        was_pressed = deb.pressed
+        event = deb.update(raw, now)
+        if deb.pressed != was_pressed:  # a debounced level change this sample
+            state.pressed = deb.pressed
+            if deb.pressed:
+                down_at = now
                 print(f"{t:9.3f}s  down   (raw edges: {edges})")
             else:
                 held_ms = (now - down_at) * 1000
-                if not long_fired:
+                print(f"{t:9.3f}s  up     held {held_ms:.0f}ms (raw edges: {edges})"
+                      f"{'  -> SHORT (next scene)' if event is Event.SHORT else ''}")
+                if event is Event.SHORT:
                     state.shorts += 1
                     state.last = f"SHORT {held_ms:.0f}ms e{edges}"
-                print(f"{t:9.3f}s  up     held {held_ms:.0f}ms (raw edges: {edges})"
-                      f"{'' if long_fired else '  -> SHORT (next scene)'}")
             edges = 0
-        # Long fires while still held, at the threshold: no waiting for
-        # release to learn it was long, so a hold feels responsive.
-        if state.pressed and not long_fired and now - down_at >= long_s:
-            long_fired = True
+        if event is Event.LONG:
             state.longs += 1
             state.last = f"LONG  >{long_s * 1000:.0f}ms"
             print(f"{t:9.3f}s  -> LONG (next view)")

@@ -53,6 +53,10 @@ rotating every 8s into a big-type clock, and switching to a CPU-hot / disk-full
 | `--transition {slide,none}` | `slide` | how the panel switches between views |
 | `--transition-s SECONDS` | `0.3` | slide duration |
 | `--no-alerts` | off | disable threshold-alert preemption entirely (also on top of a scene) |
+| `--button-pin N` | `17` | BCM GPIO of the scene button (wired to GND, internal pull-up) |
+| `--no-button` | off | don't claim the button pin; the scene stays as started |
+| `--long-press-s SECONDS` | `0.8` | hold time that counts as a long press (next view) |
+| `--card-s SECONDS` | `1.0` | how long the scene-name card shows after a short press |
 | `--fps HZ` | `60.0` | frame loop rate |
 | `--lock-path PATH` | `~/.oled-hud.lock` | singleton flock â€” a second instance exits immediately rather than fighting the first for the I2C bus |
 | `--seconds N` | `0` (until signalled) | run time |
@@ -70,9 +74,11 @@ Examples:
 
 **Scenes** — a named preset of views, dwell (with optional per-view
 overrides), alerts on/off and panel contrast, defined in a TOML file outside
-the repo and chosen at startup (`--scene night`); changing scene means a
-restart. Only the chosen scene's views start their producers, so a scene
-without `portfolio` never touches Coinbase. Precedence: `--scene`, then
+the repo and chosen at startup (`--scene night`), then cycled by the GPIO17
+button: a short press shows the next scene's name card (~1s) and switches
+(file order, wraps; taps within the card commit once), a long press (0.8s)
+skips to the next view. Only the current scene's views run producers, so a
+scene without `portfolio` never touches Coinbase. Precedence: `--scene`, then
 explicit `--views`, then the file's `default`, then `sys,clock` at 8s. A bad
 file exits before the panel is touched. See `docs/scenes.example.toml`.
 
@@ -287,6 +293,16 @@ Run once at the default I2C clock, then again after the 1MHz `dtparam`
 change above.
 **`walk.py`** â€” a stick-figure sprite bouncing across the panel via
 `PartialSSD1305.blit()`, pushing only the columns that changed.
+
+**`oled_hud/demos/button_bench.py`** — wiring check for the GPIO17 button
+(pin 11 to GND): live press/release, raw-edge count and per-read cost on the
+panel and terminal, using the daemon's own debouncer. Stop the HUD first, or
+pass `--no-oled`.
+
+```
+.env/bin/python3 -m oled_hud.demos.button_bench
+.env/bin/python3 -m oled_hud.demos.button_bench --no-oled
+```
 
 ```
 .env/bin/python3 test.py

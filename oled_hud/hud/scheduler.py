@@ -121,6 +121,29 @@ class Scheduler:
 
         return self._maybe_plain_render(fb, store, version, now)
 
+    def skip(self, now: float) -> bool:
+        """Operator request: advance to the next rotation view on the next
+        `frame()`, with the normal slide. Done by expiring the dwell timer
+        rather than switching here, so `_pick_target` stays the only place a
+        rotation switch is decided. Returns whether it took effect.
+
+        A no-op while an alert is showing (an alert outranks the operator),
+        while a slide is running (it would double-advance), before the first
+        frame, or with a single view (nothing to advance to).
+        """
+        if (self._slide is not None or self._mode == "alert" or self._last_top is not None
+                or self._displayed is None or len(self.views) < 2):
+            return False
+        self._dwell_until = now
+        return True
+
+    def invalidate(self) -> None:
+        """Force the next `frame()` to redraw the displayed view. For when
+        something outside the scheduler (the scene card) drew over `fb`: the
+        version gate alone would leave that foreign frame on the panel until
+        the next data change."""
+        self._last_version = None
+
     def _dwell_for(self, view: View) -> float:
         """Seconds `view` holds once it is on screen. Normalises the
         float-or-callable `dwell` in one place so the two timer sites can't

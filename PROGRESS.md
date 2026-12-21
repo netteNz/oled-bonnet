@@ -764,9 +764,53 @@ setup from session 7 needing to be re-established on rasp3.
   merged back to `main`, ordering the two by date: H2 on 09-18, this on
   09-19.
 
+### 2026-12-20 — session 13 (H4 buttons: GPIO17 scene switching)
+
+Buttons half of H4; burn-in is untouched. Plan: `.claude/plans/hud-button-scenes.md`.
+
+- Bench on rasp3 (`oled_hud/demos/button_bench.py`): pin read median 2.2µs /
+  p99 2.7µs / max 30µs against a 16.7ms frame, so polling in the frame loop
+  is free; 12/12 presses clean with 1 raw edge each at 60Hz, shortest tap
+  83ms. A 2-sample debounce (~33ms) is enough, no capacitor.
+- `oled_hud/hud/button.py` (`Debouncer`): short = release before 0.8s, long =
+  fires at the threshold while held (its release is not also a short). A pin
+  that reads pressed from the first sample is "stuck" and silent until seen
+  released once. The bench now uses it, so the two can't drift.
+- `oled_hud/hud/switcher.py` (`SceneSwitcher`) replaces the bare `Scheduler`
+  in `run_loop`. Short = next scene (`scenes.next_scene`, file order, wraps)
+  behind a ~1s name card (`SceneCardView`); taps within the card only move
+  the selection, and the switch commits once at card expiry (contrast
+  explicitly, `None` = 255; producers swapped; scheduler rebuilt). Long =
+  `Scheduler.skip()` (next view with the normal slide; refused during an
+  alert, a slide, or with one view).
+- `ProducerThread(warm=True)` runs `warm()` on the producer thread and
+  `stop_nowait()` retires the old thread without joining, so a swap never
+  stalls the frame loop; the Store is shared so common readings don't blank.
+- Daemon flags: `--button-pin`, `--no-button`, `--long-press-s`, `--card-s`.
+- Tests: `test_button.py`, `test_switcher.py` and additions to
+  `test_scenes.py`, `test_scheduler.py`, `test_producers.py`; 398 pass on
+  Windows (the five Linux-only modules excluded). `daemon.py` can't be
+  imported off the Pi, so the wiring is only py_compile'd.
+- **Verified on rasp3 (2026-12-20)**, `--scene day --stats`, 3 minutes, with
+  the scenes file day/night/weather (no `portfolio`): tap to `night` dims to
+  16 with the card, tap to `weather` restores 255, hold skips a view with
+  the slide, a rapid triple-tap commits once. 10746 frames at 60.0fps,
+  **2 late (min slack -6.3ms), 0 dropped**; 7 commits, 10 skips, 0 failed
+  switches, 61 polls / 0 errors. The 2 late frames are attributed to scene
+  commits (view build + new producer thread's warm/first Open-Meteo poll
+  contending for the GIL); not fixed. Still unmeasured: the first switch
+  into `portfolio` (Coinbase SDK import on the producer thread).
+- Found, pre-existing on `main`, left alone: `--stats` prints
+  `renders: 0, pushes: 0` when stopped by SIGINT (the KeyboardInterrupt
+  lands inside `run_loop`, so its return value is never assigned; SIGTERM
+  is fine). And on the Pi, `test_daemon.py`'s two setup-failure tests read
+  the real `~/.config/oled-hud/scenes.toml` (its `contrast` hits
+  `FakeDisplay`, which has none); they pass with an isolated `HOME`.
+
 ## Next up
 
-**H4 (buttons, burn-in)** is the next phase in the handoff's order. H2's
+**H4 burn-in** is the next phase in the handoff's order (the buttons half is
+done and verified on-device, session 13). H2's
 on-device numbers are recorded in session 11 above; the one thing still
 outstanding from it is an eyeball verdict on x4 Spleen legibility.
 

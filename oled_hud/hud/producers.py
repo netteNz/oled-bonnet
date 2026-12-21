@@ -118,10 +118,11 @@ class Producer:
         raise NotImplementedError
 
     def warm(self) -> None:
-        """One-time setup the daemon runs on the main thread before the frame
-        loop starts. For work too heavy to do on the producer thread
-        mid-loop -- importing a large SDK holds the GIL long enough to make
-        frames late. A no-op for everything that only reads sysfs.
+        """One-time setup, run before the first poll: on the main thread at
+        daemon startup (before the frame loop), or on the producer thread
+        for a producer set swapped in at runtime (`ProducerThread(warm=True)`).
+        For work too heavy for the first poll -- importing a large SDK. A
+        no-op for everything that only reads sysfs.
         """
 
 
@@ -278,8 +279,11 @@ class ProducerThread:
     """
 
     def __init__(self, store: Store, producers: Iterable[Producer] | None = None,
-                 *, now: Callable[[], float] = time.monotonic):
+                 *, now: Callable[[], float] = time.monotonic, warm: bool = False):
         self.store = store
+        # Runtime scene swaps pass warm=True so the slow one-time setup (the
+        # Coinbase SDK import) happens on this thread, never the frame thread.
+        self._warm = warm
         self.producers = default_producers() if producers is None else list(producers)
         self._now = now
         self._stop = threading.Event()
@@ -317,7 +321,19 @@ class ProducerThread:
             self._due[i] = now + producer.interval
         return max(0.0, min(self._due) - self._now())
 
+    def _warm_all(self) -> None:
+        for producer in self.producers:
+            if self._stop.is_set():
+                return
+            try:
+                producer.warm()
+            except Exception as exc:  # same posture as poll(): counted, not fatal
+                self.errors += 1
+                self.last_error = f"{producer.name} warm: {exc}"
+
     def _run(self) -> None:
+        if self._warm:
+            self._warm_all()
         while not self._stop.is_set():
             self._stop.wait(self.poll_due())
 
@@ -330,6 +346,13 @@ class ProducerThread:
         self._stop.set()  # wakes the wait() immediately, no sleep to ride out
         if self._thread is not None:
             self._thread.join(timeout)
+
+    def stop_nowait(self) -> None:
+        """Signal stop without joining. For a runtime swap: the old thread may
+        be mid-HTTP-call (seconds), and joining would stall the frame loop.
+        It is a daemon thread and exits at its next wait; any last put_all
+        lands in the shared Store and ages out by TTL."""
+        self._stop.set()
 
     def summary(self) -> str:
         tail = f", last error: {self.last_error}" if self.last_error else ""

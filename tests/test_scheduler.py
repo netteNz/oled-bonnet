@@ -432,3 +432,56 @@ def test_disabling_alerts_leaves_rotation_untouched():
 def test_scheduler_requires_at_least_one_view():
     with pytest.raises(ValueError):
         Scheduler([])
+
+
+# -- skip() (the button's long press) ---------------------------------------
+
+def test_skip_advances_to_the_next_view_with_a_slide():
+    clock = FakeClock()
+    store = CountingStore(now=clock)
+    v1, v2 = FakeView(0x11), FakeView(0x22)
+    sched = Scheduler([v1, v2], dwell=100.0, transition=0.3, now=clock)
+    fb = new_fb()
+    sched.frame(fb, store, clock.t)
+    clock.t = 1.0  # well inside the 100s dwell
+    assert sched.skip(clock.t) is True
+    sched.frame(fb, store, clock.t)
+    assert sched._slide is not None  # slides like a normal rotation, no hard cut
+    clock.t = 1.0 + 0.3
+    sched.frame(fb, store, clock.t)
+    assert sched.current is v2
+    assert (fb == 0x22).all()
+
+
+def test_skip_is_refused_while_an_alert_is_showing():
+    clock = FakeClock()
+    store, sched, alert_view = make_alert_scheduler(clock, dwell=100.0, transition=0)
+    fb = new_fb()
+    sched.frame(fb, store, clock.t)
+    store.put("x", 10.0)
+    clock.t = 0.1
+    sched.frame(fb, store, clock.t)
+    assert sched.current is alert_view
+    assert sched.skip(clock.t) is False
+
+
+def test_skip_is_refused_mid_slide():
+    clock = FakeClock()
+    store = CountingStore(now=clock)
+    sched = Scheduler([FakeView(0x11), FakeView(0x22), FakeView(0x33)],
+                      dwell=1.0, transition=0.3, now=clock)
+    fb = new_fb()
+    sched.frame(fb, store, clock.t)
+    clock.t = 1.0
+    sched.frame(fb, store, clock.t)  # dwell expired: slide to view 2 starts
+    assert sched._slide is not None
+    assert sched.skip(clock.t) is False
+
+
+def test_skip_with_one_view_or_before_the_first_frame_is_a_noop():
+    clock = FakeClock()
+    store = CountingStore(now=clock)
+    sched = Scheduler([FakeView(0x11)], dwell=100.0, transition=0, now=clock)
+    assert sched.skip(0.0) is False  # nothing displayed yet
+    sched.frame(new_fb(), store, clock.t)
+    assert sched.skip(1.0) is False  # single view: nothing to advance to

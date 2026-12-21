@@ -298,7 +298,7 @@ blit p95 flat start-to-end (4.93 to 4.93ms). `analyze_soak.py` verdict:
 | H1 | Store, producers, fonts, first view | Done |
 | H3 | Lifecycle: singleton, reset, systemd | Code done; **unit not installed** |
 | H2 | Views, scheduler, preemption, transitions | Done (merged 2026-09-20); one open item — an eyeball verdict on x4 Spleen legibility for `ClockView` |
-| H4 | Buttons and burn-in | Not started |
+| H4 | Buttons and burn-in | Buttons done (GPIO17: short = next scene, long = next view); burn-in not started |
 
 The H1 baseline measured 19 renders and 21 pushes over 1800 frames at 60fps
 (over 99% of frames pushed nothing). H2's rotation spends some of that
@@ -405,7 +405,11 @@ test layout are in `docs/wiring/` (`pinout.svg`, `breadboard.svg`).
 - [ ] **H2 follow-up** — the phase is merged and verified on-device; the one
       thing outstanding is an eyeball verdict on x4 Spleen legibility for
       `ClockView`, which needs a human looking at the actual panel.
-- [ ] **H4 (buttons, burn-in)** — not started. `idle_clock.py`'s drifting
+- [ ] **H4 burn-in** — not started; the buttons half is done (GPIO17, polled
+      once per frame, 2-sample debounce, long press 0.8s; see
+      `oled_hud/hud/button.py`/`switcher.py`). Bench on rasp3, 2026-12-20: pin
+      read median 2.2µs / p99 2.7µs / max 30µs against a 16.7ms frame; 12/12
+      presses clean at 60Hz, shortest tap 83ms. `idle_clock.py`'s drifting
       composition is the stopgap standing in for its burn-in half; H4 should
       generalize that (column/start-line offset + `force_full()`) rather than
       reinvent it.

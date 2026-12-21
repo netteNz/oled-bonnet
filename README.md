@@ -247,7 +247,12 @@ either an Ed25519 or an EC secret.
   dwell, alerts, contrast) from `--scenes-file`
   (default `~/.config/oled-hud/scenes.toml`; see `docs/scenes.example.toml`
   and `oled_hud/hud/scenes.py`) and excludes `--views`, `--transition {slide,none}`/`--transition-s` the switch between
-  them, `--no-alerts` disables threshold preemption. `--font` picks the
+  them, `--no-alerts` disables threshold preemption. A normally-open button
+  from GPIO17 (pin 11) to GND (internal pull-up, no resistor) switches scenes
+  at runtime: short press = next scene (name card ~1s), long press (0.8s) =
+  next view. `--button-pin`, `--no-button`, `--long-press-s` and `--card-s`
+  tune or disable it; `oled_hud/hud/button.py` and `switcher.py` hold the
+  logic, `oled_hud/demos/button_bench.py` checks the wiring. `--font` picks the
   bitmap font and with it the line/column budget, `--fps` the frame loop
   rate, `--lock-path` where the singleton `flock` lives, and `--stats` prints
   the render/push counts on exit. No PIL anywhere in the loop. Entrypoint for
@@ -391,11 +396,12 @@ either an Ed25519 or an EC secret.
   `coinbase_ticker.py`. The whole composition drifts a few pixels along a
   slow ~37-minute circular path so an idle screen doesn't park the same
   glyph shapes on the same OLED cells for hours — a stopgap for burn-in
-  ahead of H4, which is still not started.
+  ahead of the H4 burn-in half, which is still not started.
 
 ## Open Items
 
-- **H4 (buttons, burn-in)** — not started. H0 (compositor), H1
+- **H4 burn-in** — not started (the buttons half is done: GPIO17 switches
+  scenes, see `daemon.py` above). H0 (compositor), H1
   (store/producers/fonts/first view), H2 (views, scheduler, preemption,
   transitions) and H3 (daemon lifecycle) are done and soak-tested. H2 has
   one loose end: an eyeball verdict on x4 Spleen legibility for `ClockView`,

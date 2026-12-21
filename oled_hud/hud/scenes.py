@@ -3,9 +3,9 @@
 A scene bundles a view list, a dwell per view, alerts on/off and a panel
 contrast, and lives in a TOML file *outside* the repo
 (`~/.config/oled-hud/scenes.toml` by default) so changing what the panel shows
-never means editing `systemd/oled-hud.service`. Selection is static: the
-daemon picks one scene at startup (`--scene NAME`) and a change means a
-restart -- no runtime switching, no time windows.
+never means editing `systemd/oled-hud.service`. The daemon picks one scene
+at startup (`--scene NAME`) and the GPIO17 button cycles to the next one at
+runtime (`next_scene`) -- no time windows.
 
 Pure on purpose: stdlib only, no `board`/driver/effects/daemon imports. The
 daemon module can't even be imported off the Pi (`fcntl`, `board`), so
@@ -200,6 +200,19 @@ def resolve(args: Any, scenes: Mapping[str, Scene], default: str | None) -> Scen
     if args.no_alerts and scene.alerts:
         scene = dataclasses.replace(scene, alerts=False)
     return scene
+
+
+def next_scene(scenes: Mapping[str, Scene], current: str) -> Scene:
+    """The scene after `current` in file order (tomllib keeps insertion
+    order), wrapping at the end. A `current` that isn't in `scenes` -- the
+    ad-hoc `(cli)` scene -- goes to the first one, so the button always lands
+    somewhere defined."""
+    if not scenes:
+        raise SceneError("no scenes defined, nothing to switch to")
+    names = list(scenes)
+    if current not in scenes:
+        return scenes[names[0]]
+    return scenes[names[(names.index(current) + 1) % len(names)]]
 
 
 def _adhoc(args: Any) -> Scene:

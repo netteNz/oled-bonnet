@@ -253,6 +253,90 @@ def test_stop_interrupts_a_long_wait_instead_of_riding_it_out():
     assert done.wait(2.0)
 
 
+class WarmProducer(FakeProducer):
+    def __init__(self, *a, warm_raises=None, **kw):
+        super().__init__(*a, **kw)
+        self.warm_thread = None
+        self._warm_raises = warm_raises
+
+    def warm(self):
+        self.warm_thread = threading.current_thread()
+        if self._warm_raises:
+            raise self._warm_raises
+
+
+def test_warm_true_runs_warm_on_the_producer_thread_before_polling():
+    store = Store()
+    producer = WarmProducer("a", 0.01)
+    thread = ProducerThread(store, [producer], warm=True).start()
+    for _ in range(200):
+        if "a" in store.snapshot():
+            break
+        threading.Event().wait(0.01)
+    thread.stop()
+    assert producer.warm_thread is thread._thread  # not the caller's thread
+    assert producer.warm_thread is not threading.current_thread()
+
+
+def test_warm_is_not_called_by_default():
+    producer = WarmProducer("a", 0.01)
+    thread = ProducerThread(Store(), [producer]).start()
+    thread.stop()
+    assert producer.warm_thread is None
+
+
+def test_a_failing_warm_is_counted_and_does_not_stop_polling():
+    store = Store()
+    bad = WarmProducer("bad", 0.01, warm_raises=RuntimeError("no network"))
+    good = WarmProducer("good", 0.01)
+    thread = ProducerThread(store, [bad, good], warm=True).start()
+    for _ in range(200):
+        if "good" in store.snapshot():
+            break
+        threading.Event().wait(0.01)
+    thread.stop()
+    assert "good" in store.snapshot()
+    assert good.warm_thread is not None  # the failure didn't skip the next warm()
+    assert thread.errors >= 1 and "bad warm: no network" in thread.last_error
+
+
+def test_stop_nowait_signals_without_joining():
+    release = threading.Event()
+
+    class Slow(FakeProducer):
+        def poll(self):
+            release.wait(5.0)  # a poll stuck in a slow HTTP call
+            return {}
+
+    thread = ProducerThread(Store(), [Slow("slow", 1.0)]).start()
+    threading.Event().wait(0.05)  # let it enter poll()
+    done = threading.Event()
+    threading.Thread(target=lambda: (thread.stop_nowait(), done.set()), daemon=True).start()
+    assert done.wait(1.0)  # returned while the thread is still stuck in poll()
+    assert thread._thread.is_alive()
+    release.set()
+    thread._thread.join(2.0)
+    assert not thread._thread.is_alive()  # and it exits once the poll returns
+
+
+def test_a_thread_retired_mid_poll_does_not_publish_its_result():
+    # The swap race: the old thread is inside an HTTP poll when the scene
+    # changes; the replacement writes a newer reading; then the old poll
+    # returns. Its result must be dropped, not written over the newer one.
+    store = Store()
+    holder = {}
+
+    class RetiredDuringPoll(FakeProducer):
+        def poll(self):
+            holder["thread"].stop_nowait()        # the swap happens mid-poll
+            store.put_all({"a": "new"}, ttl=10.0)  # the replacement publishes
+            return {"a": "stale"}
+
+    holder["thread"] = ProducerThread(store, [RetiredDuringPoll("a", 1.0)], now=FakeClock())
+    holder["thread"].poll_due()
+    assert store.get("a").value == "new"
+
+
 def test_an_empty_producer_list_idles_instead_of_raising():
     # `producers=` is public, so an empty list is constructible. Everything
     # else in this module degrades rather than raises; min() over an empty

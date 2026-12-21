@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from oled_hud.hud.scenes import (
-    DEFAULT_DWELL, Scene, SceneError, add_scene_args, load_scenes, parse_scenes, resolve,
+    DEFAULT_DWELL, Scene, SceneError, add_scene_args, load_scenes, next_scene, parse_scenes,
+    resolve,
 )
 
 KNOWN = {"sys", "clock", "portfolio", "sky"}
@@ -187,3 +188,25 @@ def test_scene_is_a_frozen_dataclass():
     assert isinstance(s, Scene)
     with pytest.raises(TypeError):
         s.dwell_by_view["x"] = 1.0
+
+
+# -- next_scene ----------------------------------------------------------
+
+def three():
+    return parse_scenes({"scene": {n: {"views": ["sys"]} for n in ("a", "b", "c")}}, KNOWN)[0]
+
+
+def test_next_scene_follows_file_order_and_wraps():
+    scenes = three()
+    assert next_scene(scenes, "a").name == "b"
+    assert next_scene(scenes, "b").name == "c"
+    assert next_scene(scenes, "c").name == "a"
+
+
+def test_next_scene_from_the_adhoc_scene_goes_to_the_first():
+    assert next_scene(three(), "(cli)").name == "a"
+
+
+def test_next_scene_with_no_scenes_raises():
+    with pytest.raises(SceneError):
+        next_scene({}, "a")

@@ -171,3 +171,18 @@ def test_weather_scene_starts_exactly_one_weather_producer():
     from oled_hud.hud.weather import OpenMeteoWeather
     producers = build_producers(["clock", "sky", "now", "hourly", "forecast"])
     assert sum(isinstance(p, OpenMeteoWeather) for p in producers) == 1
+
+
+@pytest.mark.parametrize("flag, value", [
+    ("--long-press-s", "0"), ("--long-press-s", "inf"), ("--long-press-s", "nan"),
+    ("--card-s", "-1"), ("--card-s", "inf"), ("--card-s", "nan"),
+])
+def test_button_timing_flags_reject_non_finite_and_out_of_range(flag, value):
+    # Rejected at parse time, i.e. before the lock and the panel reset.
+    with pytest.raises(SystemExit):
+        daemon.parse_args([flag, value])
+
+
+def test_button_timing_flags_accept_sane_values():
+    args = daemon.parse_args(["--long-press-s", "1.0", "--card-s", "0"])
+    assert args.long_press_s == 1.0 and args.card_s == 0.0

@@ -29,6 +29,7 @@ here and not just in the ticker.
 import argparse
 import dataclasses
 import fcntl
+import math
 import os
 import signal
 import sys
@@ -165,10 +166,13 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     # Checked here, not left to Debouncer/SceneSwitcher: those run after the
     # lock and the panel reset, and a bad flag should exit before either.
-    if args.long_press_s <= 0:
-        parser.error(f"--long-press-s must be > 0, got {args.long_press_s}")
-    if args.card_s < 0:
-        parser.error(f"--card-s must be >= 0, got {args.card_s}")
+    # isfinite too: float() parses "inf"/"nan", and nan fails every
+    # comparison, so a plain sign check would let both through (an inf card
+    # never commits; an inf/nan long press never fires).
+    if not math.isfinite(args.long_press_s) or args.long_press_s <= 0:
+        parser.error(f"--long-press-s must be a finite number > 0, got {args.long_press_s}")
+    if not math.isfinite(args.card_s) or args.card_s < 0:
+        parser.error(f"--card-s must be a finite number >= 0, got {args.card_s}")
     return args
 
 

@@ -319,6 +319,24 @@ def test_stop_nowait_signals_without_joining():
     assert not thread._thread.is_alive()  # and it exits once the poll returns
 
 
+def test_a_thread_retired_mid_poll_does_not_publish_its_result():
+    # The swap race: the old thread is inside an HTTP poll when the scene
+    # changes; the replacement writes a newer reading; then the old poll
+    # returns. Its result must be dropped, not written over the newer one.
+    store = Store()
+    holder = {}
+
+    class RetiredDuringPoll(FakeProducer):
+        def poll(self):
+            holder["thread"].stop_nowait()        # the swap happens mid-poll
+            store.put_all({"a": "new"}, ttl=10.0)  # the replacement publishes
+            return {"a": "stale"}
+
+    holder["thread"] = ProducerThread(store, [RetiredDuringPoll("a", 1.0)], now=FakeClock())
+    holder["thread"].poll_due()
+    assert store.get("a").value == "new"
+
+
 def test_an_empty_producer_list_idles_instead_of_raising():
     # `producers=` is public, so an empty list is constructible. Everything
     # else in this module degrades rather than raises; min() over an empty

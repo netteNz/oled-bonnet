@@ -287,6 +287,13 @@ class ProducerThread:
         self.producers = default_producers() if producers is None else list(producers)
         self._now = now
         self._stop = threading.Event()
+        # Guards "check stopped, then publish" against stop_nowait(): once
+        # stop_nowait() returns, this thread can never write the Store again,
+        # so a retired thread's in-flight poll (an HTTP call that finishes
+        # after the swap) can't overwrite the replacement's newer reading.
+        # Held only around the in-memory put_all, never around poll() I/O,
+        # so the frame thread calling stop_nowait() waits microseconds at most.
+        self._publish = threading.Lock()
         self._thread: threading.Thread | None = None
         self.polls = 0
         self.errors = 0
@@ -317,7 +324,10 @@ class ProducerThread:
                 self.last_error = f"{producer.name}: {exc}"
                 values = None
             if values:
-                self.store.put_all(values, ttl=producer.ttl)
+                with self._publish:
+                    if self._stop.is_set():
+                        return IDLE_INTERVAL  # retired mid-poll: drop the result
+                    self.store.put_all(values, ttl=producer.ttl)
             self._due[i] = now + producer.interval
         return max(0.0, min(self._due) - self._now())
 
@@ -350,9 +360,12 @@ class ProducerThread:
     def stop_nowait(self) -> None:
         """Signal stop without joining. For a runtime swap: the old thread may
         be mid-HTTP-call (seconds), and joining would stall the frame loop.
-        It is a daemon thread and exits at its next wait; any last put_all
-        lands in the shared Store and ages out by TTL."""
-        self._stop.set()
+        It is a daemon thread and exits at its next wait. Taking `_publish`
+        means that after this returns the thread publishes nothing more: an
+        in-flight poll's result is dropped, not written over the newer
+        readings of the thread that replaced it."""
+        with self._publish:
+            self._stop.set()
 
     def summary(self) -> str:
         tail = f", last error: {self.last_error}" if self.last_error else ""
